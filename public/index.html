@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SMS Panel – Virtual numbers for verification</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="auth-wrap">
+    <section class="auth-art">
+      <div class="side-brand on-art"><span class="logo" style="background:rgba(255,255,255,.18);box-shadow:none"><i data-icon="message" data-size="19"></i></span><span class="site-name">SMS Panel</span></div>
+
+      <div class="auth-copy">
+        <span class="pill"><span class="rank gold" id="gold-pill"></span> Gold partners in 190+ countries</span>
+        <h1>Receive SMS codes <span class="hl">instantly</span>, anywhere.</h1>
+        <p>Virtual numbers for WhatsApp, Telegram, Google and 1,000+ other services. Pay only for codes you receive, with automatic refunds when nothing arrives.</p>
+
+        <div class="sms-demo" id="sms-demo"></div>
+        <div class="logos" id="logos"></div>
+      </div>
+
+      <div class="auth-stats">
+        <div><div class="v">1,000+</div><div class="k">Services</div></div>
+        <div><div class="v">190+</div><div class="k">Countries</div></div>
+        <div><div class="v">&lt; 30s</div><div class="k">Average delivery</div></div>
+        <div><div class="v">100%</div><div class="k">Refund if no SMS</div></div>
+      </div>
+    </section>
+
+    <section class="auth-panel">
+      <div class="card auth-card">
+        <h2 id="form-title">Welcome back</h2>
+        <p class="muted" id="form-sub" style="margin:6px 0 22px">Log in to manage your numbers.</p>
+        <div class="seg" style="width:100%;margin-bottom:4px">
+          <button class="active" data-mode="login" type="button" style="flex:1;justify-content:center">Log in</button>
+          <button data-mode="register" type="button" style="flex:1;justify-content:center">Create account</button>
+        </div>
+        <form id="form" autocomplete="on">
+          <div id="name-field" class="hidden">
+            <label for="name">Full name</label>
+            <input id="name" name="name" autocomplete="name" maxlength="80" placeholder="Your name">
+          </div>
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters">
+          <div style="height:22px"></div>
+          <button class="btn primary lg block" id="submit" type="submit">Log in</button>
+        </form>
+        <div class="trust">
+          <span><i data-icon="lock" data-size="14"></i> Secure login</span>
+          <span><i data-icon="refresh" data-size="14"></i> Auto refunds</span>
+          <span><i data-icon="zap" data-size="14"></i> Instant delivery</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { api, toast, h, icon, hydrateIcons } from '/common.js';
+    import { serviceIcon, goldBadge } from '/icons.js';
+
+    hydrateIcons();
+    document.getElementById('gold-pill').replaceWith(goldBadge());
+
+    let mode = 'login';
+    const submit = document.getElementById('submit');
+
+    // Floating sample SMS messages
+    const demo = [['wa', 'WhatsApp', '482 913', 'now'], ['tg', 'Telegram', '70215', '2s ago']];
+    document.getElementById('sms-demo').append(...demo.map(([c, n, code, when]) =>
+      h('div', { class: 'sms' }, serviceIcon(c, n),
+        h('div', {}, h('div', { class: 't' }, n), h('div', { class: 'c' }, 'Your code: ', h('b', {}, code))),
+        h('span', { class: 'when' }, when))));
+
+    document.getElementById('logos').append(
+      ...[['go', 'Google'], ['fb', 'Facebook'], ['ig', 'Instagram'], ['lf', 'TikTok'], ['dr', 'OpenAI'], ['ds', 'Discord'], ['am', 'Amazon'], ['bnn', 'Binance']]
+        .map(([c, n]) => serviceIcon(c, n)));
+
+    // Already logged in? Go straight to the dashboard.
+    fetch('/api/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(d => {
+      if (d) location.href = d.user.role === 'admin' ? '/admin' : '/app';
+    });
+    api('/config').then(c => {
+      document.querySelectorAll('.site-name').forEach(e => e.textContent = c.siteName);
+      document.title = `${c.siteName} – Virtual numbers for verification`;
+    }).catch(() => {});
+
+    document.querySelectorAll('[data-mode]').forEach(t => t.addEventListener('click', () => {
+      mode = t.dataset.mode;
+      const reg = mode === 'register';
+      document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x === t));
+      document.getElementById('name-field').classList.toggle('hidden', !reg);
+      document.getElementById('password').autocomplete = reg ? 'new-password' : 'current-password';
+      document.getElementById('form-title').textContent = reg ? 'Create your account' : 'Welcome back';
+      document.getElementById('form-sub').textContent = reg ? 'Get your first number in under a minute.' : 'Log in to manage your numbers.';
+      submit.textContent = reg ? 'Create account' : 'Log in';
+    }));
+
+    document.getElementById('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target));
+      submit.disabled = true;
+      try {
+        const r = await api(mode === 'register' ? '/auth/register' : '/auth/login', body);
+        location.href = r.role === 'admin' ? '/admin' : '/app';
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

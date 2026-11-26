@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin – SMS Panel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topnav">
+  <div class="topnav-in">
+    <a class="brand" href="#overview"><span class="logo"><i data-icon="message" data-size="17"></i></span><span id="site-name">SMS Panel</span></a>
+    <nav class="links">
+      <a href="#overview" data-nav="overview">Overview</a>
+      <a href="#deposits" data-nav="deposits">Deposits <span class="count hidden" id="nav-pending"></span></a>
+      <a href="#orders" data-nav="orders">Orders</a>
+      <a href="#providers" data-nav="providers">Providers</a>
+      <a href="#users" data-nav="users">Users</a>
+      <a href="#settings" data-nav="settings">Settings</a>
+    </nav>
+    <div class="nav-right">
+      <span class="balance-chip" title="SMSBower wallet"><i data-icon="wallet" data-size="15"></i><span id="side-provider">…</span></span>
+      <a class="icon-btn" href="/app" title="User panel" aria-label="User panel"><i data-icon="home" data-size="16"></i></a>
+      <button class="icon-btn" id="logout" title="Log out" aria-label="Log out"><i data-icon="logout" data-size="16"></i></button>
+    </div>
+  </div>
+</header>
+
+<main class="content">
+  <div class="page-head">
+    <div><h1 id="page-title">Overview</h1><p id="page-sub"></p></div>
+    <div class="spacer"></div>
+    <div id="filter-box"></div>
+  </div>
+  <div id="mock-notice" class="notice hidden"><i data-icon="alert" data-size="16"></i> Mock mode: SMSBower is simulated. Set SMSBOWER_API_KEY in .env and restart to go live.</div>
+
+  <section class="page" data-page="overview">
+    <div class="g g-3" id="stats"></div>
+    <div class="card mt">
+      <div class="card-head">
+        <div><h2>Pending deposits</h2><div class="sub">Check the payment, then approve</div></div>
+        <div class="spacer"></div>
+        <a class="btn sm" href="#deposits">All deposits <i data-icon="right" data-size="14"></i></a>
+      </div>
+      <div class="table-wrap" id="ov-deposits"></div>
+    </div>
+    <div class="card mt">
+      <div class="card-head">
+        <div><h2>Latest orders</h2></div>
+        <div class="spacer"></div>
+        <a class="btn sm" href="#orders">All orders <i data-icon="right" data-size="14"></i></a>
+      </div>
+      <div class="table-wrap" id="ov-orders"></div>
+    </div>
+  </section>
+
+  <section class="page hidden" data-page="deposits"><div class="card"><div class="table-wrap" id="tab-deposits"></div></div></section>
+  <section class="page hidden" data-page="orders"><div class="card"><div class="table-wrap" id="tab-orders"></div></div></section>
+  <section class="page hidden" data-page="providers"><div id="tab-providers"></div></section>
+  <section class="page hidden" data-page="users"><div class="card"><div class="table-wrap" id="tab-users"></div></div></section>
+  <section class="page hidden" data-page="settings"><div class="card" id="tab-settings"></div></section>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

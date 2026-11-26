@@ -1,0 +1,1033 @@
+import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout } from '/common.js';
+import { serviceIcon, flag, goldBadge, POPULAR, ICON_CODES } from '/icons.js';
+
+const $ = id => document.getElementById(id);
+const $$ = sel => [...document.querySelectorAll(sel)];
+hydrateIcons();
+
+let me = null;
+let settings = null;
+let stats = null;
+let services = [];
+let selected = null;      // { code, name }
+let rank = 'all';
+let offers = [];
+let openPartners = null;  // country id whose partner list is expanded
+let active = [];
+let activeLoaded = false; // don't toast codes that arrived before the page was opened
+let orders = [];
+let chosenCurrency = (() => { try { return localStorage.getItem('currency'); } catch { return null; } })();
+let server = (() => { try { return localStorage.getItem('server'); } catch { return null; } })();
+
+const shortName = n => n.split(/[,(]/)[0].trim();
+
+function emptyState(ic, title, text) {
+  return h('div', { class: 'empty' }, h('div', { class: 'art' }, icon(ic, 28, 1.8)), h('b', {}, title), text);
+}
+
+function table(headers, rows, empty) {
+  if (!rows.length) return empty;
+  return h('table', {}, h('thead', {}, h('tr', {}, headers.map(x => h('th', {}, x)))), h('tbody', {}, rows));
+}
+
+// ======================================================================= router
+const PAGES = {
+  dashboard: { title: 'Dashboard', sub: 'Overview of your account', load: () => Promise.all([loadStats(), loadOrders()]) },
+  buy: { title: 'Buy Number', sub: 'Pick a service and a country', load: async () => { if (!services.length) await loadServices(); } },
+  email: { title: 'Buy Email', sub: 'Gmail, Outlook & iCloud addresses for verification codes', load: () => loadEmailServices() },
+  numbers: { title: 'My Numbers', sub: 'Active numbers and order history', load: () => loadOrders() },
+  wallet: { title: 'Wallet', sub: 'Balance, deposits and transactions', load: () => Promise.all([loadStats(), loadDeposits(), loadTransactions()]) },
+  profile: { title: 'Profile', sub: 'Your account details', load: () => loadStats() },
+  help: { title: 'Help & Support', sub: 'Answers and contact', load: async () => renderHelp() },
+};
+
+function route() {
+  const name = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
+  const p = PAGES[name];
+  $$('[data-page]').forEach(s => s.classList.toggle('hidden', s.dataset.page !== name));
+  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
+  document.querySelector('.page-head').classList.toggle('hidden', name === 'dashboard');
+  $('page-title').textContent = p.title;
+  $('page-sub').textContent = p.sub;
+  document.title = `${p.title} – ${settings?.siteName || 'SMS Panel'}`;
+  $('user-menu').classList.add('hidden');
+  window.scrollTo({ top: 0 });
+  p.load().catch(e => toast(e.message, 'error'));
+}
+
+// ======================================================================= account
+async function loadMe() {
+  const d = await api('/me');
+  me = d.user;
+  settings = d.settings;
+  setCurrency(settings.currency);
+  setDisplayCurrency((settings.currencies || []).find(c => c.code === chosenCurrency));
+  renderCurrencyMenu();
+  const bal = money(me.balance);
+  ['balance', 'hero-balance', 'w-balance', 'offer-balance'].forEach(id => { if ($(id)) $(id).textContent = bal; });
+  const first = (me.name || me.email.split('@')[0]).split(' ')[0];
+  const initial = (me.name || me.email).slice(0, 1).toUpperCase();
+  ['avatar', 'p-avatar'].forEach(id => { $(id).textContent = initial; });
+  $('side-name').textContent = me.name || first;
+  $('side-email').textContent = me.email;
+  const hr = new Date().getHours();
+  $('greet').textContent = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  $('hello').textContent = `Hello, ${first}!`;
+  $('p-name').textContent = me.name || first;
+  $('p-email').textContent = me.email;
+  if (document.activeElement !== $('p-name-input')) $('p-name-input').value = me.name || '';
+  $$('.site-name').forEach(e => { e.textContent = settings.siteName; });
+  $('mock-notice').classList.toggle('hidden', !settings.mock);
+  $('admin-link').classList.toggle('hidden', me.role !== 'admin');
+  const ann = $('announcement');
+  ann.classList.toggle('hidden', !settings.announcement);
+  ann.replaceChildren(icon('sparkle', 16), settings.announcement);
+}
+
+function level(n) {
+  if (n >= 50) return { name: 'VIP member', cls: 'tone-gold', ic: 'star' };
+  if (n >= 10) return { name: 'Pro member', cls: 'tone-violet', ic: 'zap' };
+  return { name: 'Starter', cls: 'tone-sky', ic: 'sparkle' };
+}
+
+async function loadStats() {
+  stats = await api('/stats');
+  const s = stats;
+  const card = (label, value, ic, tone, foot, feature) =>
+    h('div', { class: `card stat ${feature ? 'feature' : ''}` },
+      h('div', { class: 'top' }, h('span', { class: `chip ${tone}` }, icon(ic, 20)), h('div', { class: 'label' }, label)),
+      h('div', { class: 'value' }, value),
+      h('div', { class: 'foot' }, foot));
+  $('stat-cards').replaceChildren(
+    card('Balance', money(me.balance), 'wallet', '', 'Ready to spend', true),
+    card('Total spent', money(s.spent), 'coin', 'tone-pink', `${money(s.refunded)} refunded`),
+    card('Success rate', s.successRate == null ? '—' : `${s.successRate}%`, 'percent', 'tone-green', s.successRate == null ? 'No finished orders yet' : 'Orders with a code'),
+    card('Numbers bought', String(s.orders), 'phone', 'tone-sky', `${s.success} codes received`));
+  $('hero-sub').textContent = `${s.orders} numbers · ${s.success} codes received`;
+
+  renderChart(s.daily);
+  renderTop(s.topServices);
+  renderMonthCompare(s);
+  renderDonut(s.breakdown);
+  renderTopCountries(s.topCountries);
+  renderTopProviders(s.byProvider);
+  renderActivity().catch(() => {});
+
+  // wallet summary
+  $('w-deposited').textContent = money(s.deposited);
+  $('w-spent').textContent = money(s.spent);
+  $('w-refunded').textContent = money(s.refunded);
+
+  // profile
+  const lv = level(s.orders);
+  $('p-level').className = `level ${lv.cls}`;
+  $('p-level').replaceChildren(icon(lv.ic, 13), lv.name);
+  const since = new Date(me.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const kv = (k, v) => h('div', {}, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
+  $('p-kv').replaceChildren(kv('Member since', since), kv('Numbers bought', String(s.orders)), kv('Codes received', String(s.success)),
+    kv('Success rate', s.successRate == null ? '—' : `${s.successRate}%`), kv('Balance', money(me.balance)));
+}
+
+function renderChart(daily) {
+  const W = 640, H = 220, pad = { l: 8, r: 8, t: 22, b: 26 };
+  const max = Math.max(1, ...daily.map(d => d.spent));
+  const bw = (W - pad.l - pad.r) / daily.length;
+  const ih = H - pad.t - pad.b;
+  const total = daily.reduce((n, d) => n + d.spent, 0);
+  if ($('chart-total')) $('chart-total').textContent = money(total);
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Spending over the last 14 days">
+    <defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#5b47f5"/></linearGradient></defs>`;
+  for (let i = 0; i <= 3; i++) {
+    const y = pad.t + (ih / 3) * i;
+    svg += `<line class="gridline" x1="${pad.l}" x2="${W - pad.r}" y1="${y}" y2="${y}"/>`;
+  }
+  daily.forEach((d, i) => {
+    const bh = d.spent ? Math.max(4, (d.spent / max) * ih) : 2;
+    const x = pad.l + i * bw + bw * 0.22;
+    const y = pad.t + ih - bh;
+    const day = new Date(d.date);
+    const label = day.toLocaleDateString(undefined, { day: 'numeric' });
+    svg += `<rect class="bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.56).toFixed(1)}" height="${bh.toFixed(1)}" rx="6" ${d.spent ? '' : 'opacity=".25"'}>
+      <title>${day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}: ${money(d.spent)} · ${d.orders} orders</title></rect>`;
+    svg += `<text x="${(x + bw * 0.28).toFixed(1)}" y="${H - 8}" text-anchor="middle">${label}</text>`;
+  });
+  svg += '</svg>';
+  const t = document.createElement('template');
+  t.innerHTML = svg; // built only from numbers and formatted dates
+  $('chart').replaceChildren(t.content.firstChild);
+}
+
+function renderTop(list) {
+  const box = $('top-services');
+  if (!list.length) return box.replaceChildren(emptyState('trend', 'No data yet', 'Buy your first number to see stats.'));
+  const max = Math.max(...list.map(x => x.n));
+  box.replaceChildren(...list.map(x =>
+    h('div', { class: 'topitem' }, serviceIcon(x.service, x.name),
+      h('div', { class: 'grow' },
+        h('div', { class: 'name' }, h('span', {}, x.name), h('span', { class: 'muted' }, `${x.n}`)),
+        h('div', { class: 'meter' }, h('i', { style: `width:${Math.round((x.n / max) * 100)}%` }))))));
+}
+
+// ----------------------------------------------------------------------- dashboard extras
+function renderMonthCompare(s) {
+  const diff = s.lastMonth ? Math.round(((s.thisMonth - s.lastMonth) / s.lastMonth) * 100) : null;
+  $('month-cmp').replaceChildren(
+    h('div', { class: 'mc-v num' }, money(s.thisMonth)),
+    h('div', { class: 'mc-l' }, 'This month',
+      diff == null ? null : h('span', { class: `mc-d ${diff > 0 ? 'up' : 'down'}` }, `${diff > 0 ? '▲' : '▼'} ${Math.abs(diff)}%`)));
+}
+
+function renderDonut(b) {
+  const parts = [
+    ['Code received', b.received, '#6047ec'],
+    ['Refunded (no SMS)', b.refunded, '#f59e0b'],
+    ['Active now', b.active, '#0ea5e9'],
+    ['Failed (refunded)', b.failed, '#e0384f'],
+  ];
+  const total = parts.reduce((n, p) => n + p[1], 0);
+  const R = 52, C = 2 * Math.PI * R;
+  let off = 0;
+  const arcs = total ? parts.filter(p => p[1]).map(([, n, color]) => {
+    const len = (n / total) * C;
+    const a = `<circle r="${R}" cx="70" cy="70" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 70 70)" stroke-linecap="butt"/>`;
+    off += len;
+    return a;
+  }).join('') : '';
+  const t = document.createElement('template');
+  t.innerHTML = `<svg viewBox="0 0 140 140" class="donut" role="img" aria-label="Order results"><circle r="${R}" cx="70" cy="70" fill="none" stroke="#eef0f6" stroke-width="16"/>${arcs}</svg>`;
+  const pct = total ? Math.round((b.received / Math.max(1, b.received + b.refunded + b.failed)) * 100) : 0;
+  $('donut').replaceChildren(
+    h('div', { class: 'donut-box' }, t.content.firstChild,
+      h('div', { class: 'donut-c' }, h('b', { class: 'num' }, total ? `${pct}%` : '—'), h('small', {}, 'success'))),
+    h('div', { class: 'legend' }, parts.map(([label, n, color]) =>
+      h('div', { class: 'lg' }, h('i', { style: `background:${color}` }), h('span', {}, label), h('b', { class: 'num' }, String(n))))));
+}
+
+function meterList(box, rows, empty) {
+  if (!rows.length) return box.replaceChildren(emptyState(empty[0], empty[1], empty[2]));
+  const max = Math.max(...rows.map(r => r.n));
+  box.replaceChildren(...rows.map(r =>
+    h('div', { class: 'topitem' }, r.icon,
+      h('div', { class: 'grow' },
+        h('div', { class: 'name' }, h('span', {}, r.name), h('span', { class: 'muted' }, r.right ?? String(r.n))),
+        h('div', { class: 'meter' }, h('i', { style: `width:${Math.round((r.n / max) * 100)}%;${r.color ? `background:${r.color}` : ''}` }))))));
+}
+
+const PROV_COLORS = ['#6047ec', '#0ea5e9', '#10b981', '#ec4899'];
+
+function renderTopCountries(list) {
+  meterList($('top-countries'), list.map(c => ({ icon: flag(c.iso, c.name), name: c.name, n: c.n })),
+    ['globe', 'No data yet', 'Your countries will show here.']);
+}
+
+function renderTopProviders(list) {
+  meterList($('top-providers'), list.map(p => {
+    const x = (settings.servers || []).find(s => s.id === p.id) || { id: p.id, name: p.name };
+    return { icon: provAvatar(x, 'sm'), name: p.name, n: p.orders, right: `${p.orders} · ${p.orders ? Math.round((p.success / p.orders) * 100) : 0}%`, color: PROV_COLORS[provIndex(p.id) % 4] };
+  }), ['grid', 'No data yet', 'Buy from any provider to see stats.']);
+}
+
+async function renderActivity() {
+  const list = (await api('/transactions')).slice(0, 6);
+  const meta = { purchase: ['bag', 'tone-violet', 'Number bought'], refund: ['refresh', 'tone-gold', 'Refund'], deposit: ['plus', 'tone-green', 'Deposit'], adjust: ['wallet', 'tone-sky', 'Balance update'] };
+  $('activity').replaceChildren(...(list.length ? list.map(t => {
+    const [ic, tone, label] = meta[t.type] || ['receipt', '', t.type];
+    return h('div', { class: 'tl' },
+      h('span', { class: `tl-ic ${tone}` }, icon(ic, 16)),
+      h('div', { class: 'grow' }, h('b', {}, label), h('small', {}, t.note || ''), h('small', { class: 'tl-t' }, dateTime(t.created_at))),
+      h('span', { class: `num ${t.amount >= 0 ? 'pos' : 'neg'}` }, (t.amount >= 0 ? '+' : '') + money(t.amount)));
+  }) : [emptyState('receipt', 'No activity yet', 'Deposits, purchases and refunds show here.')]));
+}
+
+/** Provider cards on the dashboard: pick one and jump straight to buying */
+function renderProvStrip() {
+  const list = settings.servers || [];
+  $('prov-strip').classList.toggle('hidden', list.length < 2);
+  $('prov-strip').replaceChildren(
+    h('div', { class: 'ps-head' }, h('div', {}, h('h2', {}, 'Choose your provider'), h('div', { class: 'muted small' }, `${list.length} providers · different prices and stock · one wallet`))),
+    h('div', { class: 'ps-grid' }, list.map(x => h('button', { class: `ps-card s${provIndex(x.id) % 4}`, onclick: () => { location.hash = 'buy'; setServer(x.id); } },
+      provAvatar(x, 'lg'),
+      h('div', { class: 'pc-txt' }, h('b', {}, x.name), h('small', {}, x.tagline || 'Virtual numbers')),
+      h('span', { class: 'ps-go' }, icon('right', 16))))));
+}
+
+// ======================================================================= providers (dropdown)
+const serverName = () => (settings.servers || []).find(x => x.id === server)?.name || 'this provider';
+const provIndex = id => Math.max(0, (settings.servers || []).findIndex(x => x.id === id));
+const provLetter = x => x.letter || x.name.slice(-1).toUpperCase();
+
+function ensureServer() {
+  const list = settings.servers || [];
+  if (!list.some(x => x.id === server)) server = list[0]?.id || 'sb';
+}
+
+function provAvatar(x, size = '') {
+  return h('span', { class: `prov-av s${provIndex(x.id) % 4} ${size}` }, provLetter(x));
+}
+
+function renderServerTabs() {
+  const list = settings.servers || [];
+  const cur = list.find(x => x.id === server) || list[0];
+  if (!cur) return;
+  $('prov-current').replaceChildren(
+    provAvatar(cur),
+    h('span', { class: 'pc-txt' }, h('b', {}, cur.name), h('small', {}, cur.tagline || 'Virtual numbers')),
+    list.length > 1 ? h('span', { class: 'pc-switch' }, `${list.length} providers`, icon('right', 14)) : null);
+  $('prov-menu').replaceChildren(
+    h('div', { class: 'pm-head' }, 'Choose a provider', h('small', {}, 'Prices and stock differ by provider')),
+    ...list.map(x => h('button', { class: `pm-item ${x.id === server ? 'active' : ''}`, role: 'option', onclick: () => { closeProvMenu(); setServer(x.id); } },
+      provAvatar(x, 'lg'),
+      h('span', { class: 'pc-txt' }, h('b', {}, x.name, x.id === 'sb' ? goldBadge() : null), h('small', {}, x.tagline || 'Virtual numbers')),
+      x.id === server ? h('span', { class: 'pm-check' }, icon('check', 14)) : null)));
+}
+
+function closeProvMenu() {
+  $('prov-menu').classList.add('hidden');
+  $('prov-current').setAttribute('aria-expanded', 'false');
+  $('prov-select').classList.remove('open');
+}
+
+async function setServer(id) {
+  if (id === server) return;
+  server = id;
+  try { localStorage.setItem('server', id); } catch { /* private mode */ }
+  renderServerTabs();
+  const keep = selected;
+  services = [];
+  $('popular').replaceChildren(h('div', { class: 'empty' }, h('span', { class: 'spinner' }), '  Loading services…'));
+  await loadServices();
+  // Stay on the same service if this provider has it, otherwise go back to the service list
+  if (keep && services.some(x => x.code === keep.code)) selectService(keep);
+  else if (keep) {
+    selected = null; setStep(1);
+    $('country-step').classList.add('hidden'); $('service-step').classList.remove('hidden');
+    toast(`${serverName()} doesn't have ${keep.name}. Choose another service.`);
+  }
+}
+
+// ======================================================================= services
+let showAll = false;
+
+async function loadServices() {
+  try {
+    services = await api(`/services?server=${encodeURIComponent(server)}`);
+    renderPopular();
+    renderServices();
+  } catch (e) {
+    $('popular').replaceChildren(h('div', { class: 'empty' }, e.message));
+  }
+}
+
+/** Compact icon cards for services */
+function chips(list, limit) {
+  return list.slice(0, limit).map(s => h('button', { class: 'svc-card', title: s.name, onclick: () => { location.hash = 'buy'; selectService(s); } },
+    serviceIcon(s.code, s.name), h('span', { class: 'name' }, shortName(s.name))));
+}
+
+function renderPopular() {
+  // Services with a real logo first (most popular order), then the rest A-Z
+  const byCode = new Map(services.map(s => [s.code, s]));
+  const first = [...new Set([...POPULAR, ...ICON_CODES])].map(c => byCode.get(c)).filter(Boolean);
+  $('popular').replaceChildren(...(first.length ? chips(first, 18) : [h('div', { class: 'empty' }, 'No services on this provider right now')]));
+  $('quick').replaceChildren(...chips(first, 12));
+  $('svc-count').textContent = `${services.length.toLocaleString()} services`;
+  const btn = $('more-services');
+  btn.classList.toggle('hidden', services.length <= first.slice(0, 18).length);
+  btn.querySelector('span').textContent = showAll ? 'Hide full list' : `More services (${services.length.toLocaleString()})`;
+}
+
+function renderServices() {
+  const q = $('service-search').value.trim().toLowerCase();
+  const box = $('services');
+  $('popular-wrap').classList.toggle('hidden', !!q);
+  box.classList.toggle('hidden', !q && !showAll);
+  if (!q && !showAll) return;
+  const list = services.filter(s => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase() === q);
+  if (!list.length) return box.replaceChildren(emptyState('search', 'No services found', 'Try a different name.'));
+  // Same compact cards as the popular grid, every service A-Z
+  box.replaceChildren(
+    h('div', { class: 'svc-head', style: 'margin-top:4px' }, h('span', { class: 'eyebrow' }, q ? 'Search results' : 'All services A–Z'), h('span', { class: 'muted small' }, `${list.length.toLocaleString()} services`)),
+    h('div', { class: 'svc-grid' }, chips(list, 5000)));
+}
+
+function setStep(n) {
+  [1, 2, 3].forEach(i => { $('st' + i).classList.toggle('on', i === n); $('st' + i).classList.toggle('done', i < n); });
+}
+
+// ======================================================================= countries & partners
+function selectService(s) {
+  selected = s;
+  rank = 'all';
+  setStep(2);
+  $$('#rank button').forEach(b => b.classList.toggle('active', b.dataset.rank === 'all'));
+  $('service-step').classList.add('hidden');
+  $('country-step').classList.remove('hidden');
+  $('sel-icon').replaceChildren(serviceIcon(s.code, s.name, 'lg'));
+  $('sel-name').textContent = s.name;
+  $('country-search').value = '';
+  $('rank').classList.toggle('hidden', server !== 'sb');
+  loadOffers();
+}
+
+async function loadOffers(quiet = false) {
+  const s = selected;
+  if (!quiet) openPartners = null;
+  $('rank-hint').replaceChildren(...(rank === 'gold'
+    ? [goldBadge(), 'Top-ranked partners with the best delivery rate.']
+    : [icon('zap', 14), `Prices on ${serverName()}. Tap `, h('b', {}, 'Select'), ' to see every price level.']));
+  if (!quiet) $('countries').replaceChildren(h('div', { class: 'empty' }, h('span', { class: 'spinner' }), '  Loading live prices…'));
+  try {
+    const d = await api(`/services/${encodeURIComponent(s.code)}/offers?rank=${rank}&server=${encodeURIComponent(server)}`);
+    if (selected !== s) return;
+    offers = d.offers;
+    if (!(quiet && openPartners)) renderOffers(); // don't close an open price list while prices fill in
+    if (d.partial) {
+      const left = d.offers.filter(o => o.pending).length;
+      $('rank-hint').replaceChildren(h('span', { class: 'spinner' }), `  Loading prices for ${left} more countries on ${serverName()}…`);
+      clearTimeout(loadOffers.t);
+      loadOffers.t = setTimeout(() => { if (selected === s && $('page-title').textContent === 'Buy Number') loadOffers(true); }, 5000);
+    }
+  } catch (e) {
+    $('countries').replaceChildren(h('div', { class: 'empty' }, e.message));
+  }
+}
+
+function buyButton(price, label, onBuy, cls = 'primary') {
+  const poor = me.balance < price;
+  const btn = h('button', { class: `btn sm ${poor ? '' : cls}` }, poor ? 'Add funds' : label);
+  btn.addEventListener('click', poor ? () => { location.hash = 'wallet'; } : busy(btn, onBuy));
+  return btn;
+}
+
+function stockLine(count) {
+  if (count <= 0) return [h('span', { class: 'dot out' }), 'Out of stock'];
+  return [h('span', { class: `dot ${count < 50 ? 'low' : ''}` }), `${count.toLocaleString()} available`];
+}
+
+// Each server gets a stable color: Server 1 violet, 2 sky, 3 green, 4 pink...
+function serverBadge(name) {
+  const x = (settings.servers || []).find(s => s.name === name);
+  const i = x ? provIndex(x.id) : 0;
+  return h('span', { class: `server-badge s${i % 4}` }, h('b', { class: 'sb-l' }, x ? provLetter(x) : '•'), name);
+}
+
+function renderOffers() {
+  const q = $('country-search').value.trim().toLowerCase();
+  const list = offers.filter(o => !q || o.countryName.toLowerCase().includes(q));
+  const box = $('countries');
+  if (!list.length) {
+    return box.replaceChildren(offers.length
+      ? emptyState('search', 'No countries found', 'Try a different name.')
+      : rank === 'gold'
+        ? emptyState('star', 'No Gold partners right now', 'Switch to “All” to see every country.')
+        : emptyState('globe', 'Not available', 'No countries for this service at the moment.'));
+  }
+  const rows = [];
+  for (const o of list) {
+    const out = o.count <= 0 && !o.more;
+    const isOpen = openPartners === o.country;
+    const actions = h('div', { class: 'actions' });
+    if (out) actions.append(h('button', { class: 'btn sm', disabled: true }, 'Sold out'));
+    else {
+      const sel = h('button', { class: 'btn sm' }, isOpen ? 'Close' : 'Select');
+      sel.addEventListener('click', () => { openPartners = isOpen ? null : o.country; renderOffers(); });
+      actions.append(sel);
+      if (rank !== 'gold' && o.price != null) actions.append(buyButton(o.price, 'Buy', () => buy({ country: o.country, expectedPrice: o.price })));
+    }
+    const servers = o.servers || [];
+    rows.push(h('div', { class: `row ${isOpen ? 'open' : ''}` },
+      flag(o.iso, o.countryName),
+      h('div', { class: 'grow' },
+        h('div', { class: 'title' }, o.countryName, o.gold ? goldBadge() : null),
+        h('div', { class: 'sub' },
+          ...(o.count > 0 ? stockLine(o.count) : [h('span', { class: 'dot low' }), 'Price loading… tap Select to check now']),
+          servers.length > 1 ? h('span', { class: 'srv-count' }, `· ${servers.length} servers`) : null)),
+      o.price != null
+        ? h('div', { class: 'price' }, h('span', { class: 'from' }, 'from'), money(o.price))
+        : h('div', { class: 'price muted', style: 'font-size:12.5px' }, 'See prices'),
+      actions));
+    if (isOpen) rows.push(h('div', { class: 'partners', id: `partners-${o.country}` }, h('div', { class: 'empty', style: 'padding:14px' }, h('span', { class: 'spinner' }), '  Loading prices…')));
+  }
+  box.replaceChildren(...rows);
+  if (openPartners) loadPartners(offers.find(o => o.country === openPartners));
+}
+
+async function loadPartners(o) {
+  if (!o) return;
+  const box = $(`partners-${o.country}`);
+  try {
+    let list = await api(`/services/${encodeURIComponent(selected.code)}/countries/${o.country}/providers?server=${encodeURIComponent(server)}`);
+    if (rank === 'gold') list = list.filter(p => p.gold);
+    if (!box.isConnected) return;
+    if (!list.length) return box.replaceChildren(h('div', { class: 'empty', style: 'padding:14px' }, 'No numbers available on any server right now'));
+    drawPartners(box, o, list);
+  } catch (e) {
+    if (box.isConnected) box.replaceChildren(h('div', { class: 'empty', style: 'padding:14px' }, e.message));
+  }
+}
+
+function drawPartners(box, o, list) {
+  const deliveryChip = pct => pct == null ? null
+    : h('span', { class: `deliv ${pct >= 80 ? 'good' : pct >= 50 ? 'ok' : 'bad'}` }, icon('check', 11), `${pct}% delivered`);
+  box.replaceChildren(
+    h('div', { class: 'partners-head' }, `${list.length} price level${list.length > 1 ? 's' : ''} on ${serverName()} · cheapest first`),
+    ...list.map(p =>
+      h('div', { class: 'partner' },
+        p.gold ? goldBadge() : h('span', { class: 'rank std' }, 'STANDARD'),
+        h('div', { class: 'grow' }, ...stockLine(p.count), deliveryChip(p.delivery)),
+        h('span', { class: 'price' }, money(p.price)),
+        buyButton(p.price, 'Buy', () => buy({ country: o.country, expectedPrice: p.price, offerId: p.offerId }), p.gold ? 'gold' : 'primary'))));
+}
+
+async function buy({ country, expectedPrice, offerId }) {
+  const order = await api('/orders', { service: selected.code, country, expectedPrice, offerId, server });
+  toast(`Number ready: +${order.phone} (${order.server})`, 'success');
+  setStep(3);
+  await Promise.all([loadMe(), loadActive()]);
+  renderOffers();
+  if (window.innerWidth < 980) $$('[data-page="buy"] .active-list')[0]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ======================================================================= buy email
+let mailServices = [];
+let mailSelected = null;
+let mailShowAll = false;
+const DOMAIN_ICON = { 'gmail.com': 'mail.google.com', 'outlook.com': 'outlook.com', 'icloud.com': 'icloud.com', 'hotmail.com': 'outlook.com', 'yahoo.com': 'yahoo.com' };
+
+function setEmailStep(n) {
+  [1, 2, 3].forEach(i => { $('est' + i).classList.toggle('on', i === n); $('est' + i).classList.toggle('done', i < n); });
+}
+
+async function loadEmailServices() {
+  if (mailServices.length) return;
+  try {
+    mailServices = await api('/email/services');
+    renderEmailServices();
+  } catch (e) {
+    $('email-popular').replaceChildren(h('div', { class: 'empty' }, e.message));
+  }
+}
+
+function mailChips(list, limit) {
+  return list.slice(0, limit).map(s => h('button', { class: 'svc-card', title: s.name, onclick: () => selectMailService(s) },
+    serviceIcon(s.code, s.name), h('span', { class: 'name' }, shortName(s.name)),
+    s.from != null ? h('span', { class: 'svc-from' }, money(s.from)) : null));
+}
+
+function renderEmailServices() {
+  const q = $('email-search').value.trim().toLowerCase();
+  const byCode = new Map(mailServices.map(s => [s.code, s]));
+  const first = [...new Set([...POPULAR, ...ICON_CODES])].map(c => byCode.get(c)).filter(Boolean);
+  $('email-count').textContent = `${mailServices.length.toLocaleString()} services`;
+  $('email-popular').replaceChildren(...(first.length ? mailChips(first, 18) : [h('div', { class: 'empty' }, 'No email services right now')]));
+  const more = $('email-more');
+  more.classList.toggle('hidden', mailServices.length <= Math.min(first.length, 18));
+  more.querySelector('span').textContent = mailShowAll ? 'Hide full list' : `More services (${mailServices.length.toLocaleString()})`;
+
+  $('email-popular-wrap').classList.toggle('hidden', !!q);
+  const box = $('email-all');
+  box.classList.toggle('hidden', !q && !mailShowAll);
+  if (!q && !mailShowAll) return;
+  const list = mailServices.filter(s => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase() === q)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  box.replaceChildren(...(list.length
+    ? [h('div', { class: 'svc-head' }, h('span', { class: 'eyebrow' }, q ? 'Search results' : 'All services A–Z'), h('span', { class: 'muted small' }, `${list.length} services`)),
+       h('div', { class: 'svc-grid' }, mailChips(list, 5000))]
+    : [emptyState('search', 'No services found', 'Try a different name.')]));
+}
+
+async function selectMailService(s) {
+  mailSelected = s;
+  setEmailStep(2);
+  $('email-service-step').classList.add('hidden');
+  $('email-domain-step').classList.remove('hidden');
+  $('email-sel-icon').replaceChildren(serviceIcon(s.code, s.name, 'lg'));
+  $('email-sel-name').textContent = s.name;
+  $('email-domains').replaceChildren(h('div', { class: 'empty' }, h('span', { class: 'spinner' }), '  Loading email types…'));
+  try {
+    const d = await api(`/email/services/${encodeURIComponent(s.code)}`);
+    if (mailSelected !== s) return;
+    renderDomains(d.domains);
+  } catch (e) {
+    $('email-domains').replaceChildren(h('div', { class: 'empty' }, e.message));
+  }
+}
+
+function domainLogo(domain, label) {
+  const host = DOMAIN_ICON[domain];
+  if (!host) return h('span', { class: 'dom-logo letter' }, label.slice(0, 1).toUpperCase());
+  const img = h('img', { class: 'dom-logo', alt: '', src: `https://www.google.com/s2/favicons?domain=${host}&sz=64`, referrerpolicy: 'no-referrer' });
+  img.addEventListener('error', () => img.replaceWith(h('span', { class: 'dom-logo letter' }, label.slice(0, 1))), { once: true });
+  return img;
+}
+
+function renderDomains(list) {
+  if (!list.length) return $('email-domains').replaceChildren(emptyState('mail', 'No emails right now', 'Try another service.'));
+  const cheapest = Math.min(...list.filter(d => d.count > 0).map(d => d.price));
+  $('email-domains').replaceChildren(...list.map(d => {
+    const out = d.count <= 0;
+    const btn = out ? h('button', { class: 'btn sm block', disabled: true }, 'Sold out')
+      : buyButton(d.price, `Buy ${d.label}`, () => buyMail(d), 'primary');
+    btn.classList.add('block');
+    return h('div', { class: `domain-card ${out ? 'out' : ''}` },
+      d.price === cheapest && !out ? h('span', { class: 'dom-best' }, 'Cheapest') : null,
+      domainLogo(d.domain, d.label),
+      h('b', {}, d.label),
+      h('small', { class: 'mono' }, '@' + d.domain),
+      h('div', { class: 'dom-meta' }, ...stockLine(d.count)),
+      h('div', { class: 'dom-price num' }, money(d.price)),
+      btn);
+  }));
+}
+
+async function buyMail(d) {
+  const order = await api('/email/orders', { service: mailSelected.code, domain: d.domain, expectedPrice: d.price });
+  toast(`Email ready: ${order.phone}`, 'success');
+  setEmailStep(3);
+  await Promise.all([loadMe(), loadActive()]);
+  if (window.innerWidth < 980) $$('[data-page="email"] .active-list')[0]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** Banner shown in the right column while nothing is active */
+function emptyBanner(kind) {
+  const isMail = kind === 'email';
+  const steps = isMail
+    ? [['grid', 'Pick a service'], ['mail', 'Choose Gmail, Outlook or iCloud'], ['message', 'Get the code right here']]
+    : [['grid', 'Pick a provider & service'], ['globe', 'Choose a country'], ['message', 'Get the code right here']];
+  return h('div', { class: `empty-banner ${isMail ? 'mail' : ''}` },
+    h('div', { class: 'eb-top' },
+      h('div', { class: 'eb-art' }, isMail
+        ? h('div', { class: 'eb-mail' }, ['gmail.com', 'outlook.com', 'icloud.com'].map(dm => domainLogo(dm, dm)))
+        : h('div', { class: 'eb-phone' }, h('div', { class: 'eb-screen' }, h('small', {}, 'Your code'), h('b', { class: 'mono' }, '••• •••')))),
+      h('div', {},
+        h('span', { class: 'eb-tag' }, icon('sparkle', 12), isMail ? 'Email activations' : 'Ready when you are'),
+        h('h3', {}, isMail ? 'Your email will appear here' : 'Your number will appear here'),
+        h('p', {}, isMail ? 'Buy an email address and the verification code shows up here automatically.' : 'Buy a number and the SMS code shows up here automatically. No code? Full refund.'))),
+    h('div', { class: 'eb-steps' }, steps.map(([ic, t], i) =>
+      h('div', { class: 'eb-step' }, h('span', { class: 'eb-n' }, String(i + 1)), icon(ic, 15), h('span', {}, t)))));
+}
+
+// ======================================================================= active numbers
+async function loadActive() {
+  const before = new Set(active.map(o => o.id));
+  const next = await api('/orders?active=1');
+  const changed = JSON.stringify(next) !== JSON.stringify(active);
+  if ([...before].some(id => !next.some(o => o.id === id))) { loadMe(); loadOrders(); }
+  for (const o of activeLoaded ? next : []) {
+    const old = active.find(x => x.id === o.id);
+    if (o.codes.length && (!old || old.codes.length < o.codes.length)) toast(`Code received for +${o.phone}: ${o.codes.at(-1)}`, 'success');
+  }
+  active = next;
+  const first = !activeLoaded;
+  activeLoaded = true;
+  const badgeEl = $('nav-active');
+  badgeEl.textContent = active.length;
+  badgeEl.classList.toggle('hidden', !active.length);
+  if (changed || first) renderActive();
+}
+
+function orderCard(o) {
+  const code = o.codes.at(-1);
+  const actions = h('div', { class: 'order-actions' });
+  if (o.status === 'waiting' && !o.codes.length) {
+    const c = h('button', { class: 'btn sm danger', 'data-cancel-at': o.cancelAt }, 'Cancel & refund');
+    c.addEventListener('click', busy(c, async () => {
+      await api(`/orders/${o.id}/cancel`, {});
+      toast('Cancelled. Money returned to your balance.', 'success');
+      await loadActive();
+    }));
+    actions.append(c);
+  }
+  if (o.status === 'received') {
+    const again = h('button', { class: 'btn sm' }, icon('refresh', 14), 'Another code');
+    again.addEventListener('click', busy(again, async () => { await api(`/orders/${o.id}/retry`, {}); toast('Waiting for a new SMS…'); await loadActive(); }));
+    const done = h('button', { class: 'btn sm success' }, icon('check', 14), 'Finish');
+    done.addEventListener('click', busy(done, async () => { await api(`/orders/${o.id}/finish`, {}); await loadActive(); }));
+    actions.append(again, done);
+  }
+  const total = Math.max(1, o.expiresAt - o.createdAt);
+  return h('div', { class: 'order' },
+    h('div', { class: 'order-top' },
+      serviceIcon(o.service, o.serviceName, 'xs'), h('span', { class: 'svc' }, o.serviceName),
+      o.kind === 'email' ? h('span', { class: 'mail-chip' }, icon('mail', 12), o.countryName) : flag(o.iso, o.countryName, 'xs'),
+      o.kind === 'email' ? null : h('span', { class: 'muted small' }, o.countryName),
+      o.server ? serverBadge(o.server) : null,
+      h('div', { class: 'spacer' }), badge(o.status)),
+    h('div', { class: 'order-body' },
+      h('div', { class: 'phone-row' },
+        h('span', { class: `phone ${o.kind === 'email' ? 'is-mail' : ''}` }, o.kind === 'email' ? o.phone : `+${o.phone}`),
+        h('button', { class: 'btn sm', onclick: () => copy(o.phone) }, icon('copy', 14), 'Copy')),
+      h('div', { class: 'meta' },
+        h('span', {}, icon('clock', 13), 'Expires in ', h('b', { 'data-expires': o.expiresAt }, countdown(o.expiresAt - Date.now()))),
+        h('span', {}, icon('wallet', 13), money(o.price))),
+      h('div', { class: 'timebar' }, h('i', { 'data-bar-start': o.createdAt, 'data-bar-total': total, style: `width:${Math.max(0, (o.expiresAt - Date.now()) / total * 100)}%` })),
+      code
+        ? h('div', { class: 'code-box got' },
+            h('div', { class: 'eyebrow', style: 'color:var(--brand)' }, 'Verification code'),
+            h('div', { class: 'code' }, code),
+            o.lastSms && o.lastSms !== code ? h('div', { class: 'small muted', style: 'margin-bottom:10px;white-space:pre-wrap' }, o.lastSms) : null,
+            h('button', { class: 'btn sm primary', onclick: () => copy(code) }, icon('copy', 14), 'Copy code'),
+            o.codes.length > 1 ? h('div', { class: 'small muted', style: 'margin-top:10px' }, 'Previous: ' + o.codes.slice(0, -1).join(', ')) : null)
+        : h('div', { class: 'code-box' }, h('span', { class: 'pulse' }), o.kind === 'email'
+            ? 'Waiting for the email… request the code to this address now.'
+            : 'Waiting for SMS… request the code on this number now.'),
+      actions));
+}
+
+function renderActive() {
+  for (const box of $$('.active-list')) {
+    const mine = box.dataset.kind ? active.filter(o => (o.kind || 'number') === box.dataset.kind) : active;
+    if (!mine.length) {
+      box.replaceChildren(box.dataset.empty ? emptyBanner(box.dataset.empty) : emptyState('phone', 'Nothing active', 'Buy a number or an email and the code will appear here.'));
+      if (box.dataset.grid) box.firstChild.style.gridColumn = '1 / -1';
+      continue;
+    }
+    const list = box.dataset.compact ? mine.slice(0, 2) : mine;
+    box.replaceChildren(...list.map(orderCard),
+      ...(box.dataset.compact && mine.length > 2 ? [h('a', { class: 'btn sm block', href: '#numbers', style: 'margin-top:12px' }, `View all ${mine.length} active`)] : []));
+  }
+  tickTimers();
+}
+
+function tickTimers() {
+  const t = Date.now();
+  $$('[data-expires]').forEach(el => { el.textContent = countdown(Number(el.dataset.expires) - t); });
+  $$('[data-bar-start]').forEach(el => {
+    const total = Number(el.dataset.barTotal);
+    el.style.width = `${Math.max(0, (Number(el.dataset.barStart) + total - t) / total * 100)}%`;
+  });
+  $$('[data-cancel-at]').forEach(btn => {
+    const left = Number(btn.dataset.cancelAt) - t;
+    if (btn.querySelector('.spinner')) return;
+    btn.disabled = left > 0;
+    btn.textContent = left > 0 ? `Cancel in ${countdown(left)}` : 'Cancel & refund';
+  });
+}
+
+// ======================================================================= orders
+function orderRow(o) {
+  return h('tr', {},
+    h('td', { class: 'muted' }, dateTime(o.createdAt)),
+    h('td', {}, h('span', { class: 'cell' }, serviceIcon(o.service, o.serviceName, 'xs'), o.serviceName)),
+    h('td', {}, h('span', { class: 'cell' }, o.kind === 'email' ? icon('mail', 15) : flag(o.iso, o.countryName, 'xs'), o.countryName)),
+    h('td', { class: 'mono' }, o.phone ? (o.kind === 'email' ? o.phone : '+' + o.phone) : '—'),
+    h('td', { class: 'mono', style: 'color:var(--brand);font-weight:700' }, o.codes.join(', ') || '—'),
+    h('td', {}, h('span', { class: 'num', style: 'font-weight:600' }, money(o.price)), o.refunded ? h('span', { class: 'muted small' }, ' · refunded') : null),
+    h('td', {}, badge(o.status)));
+}
+const ORDER_HEAD = ['Date', 'Service', 'Country', 'Number', 'Code', 'Price', 'Status'];
+
+async function loadOrders() {
+  orders = await api('/orders');
+  $('recent').replaceChildren(table(ORDER_HEAD, orders.slice(0, 5).map(orderRow), emptyState('list', 'No orders yet', 'Your numbers will show up here.')));
+  renderHistory();
+}
+
+function renderHistory() {
+  const f = $('hist-filter').value;
+  const list = orders.filter(o => !f || (f === 'ok' ? o.codes.length : o.refunded));
+  $('history').replaceChildren(table(ORDER_HEAD, list.map(orderRow), emptyState('list', 'Nothing here', 'No orders match this filter.')));
+}
+
+// ======================================================================= wallet
+let method = null;
+function renderDepositForm() {
+  const form = $('deposit-form');
+  const methods = settings.paymentMethods;
+  method = method && methods.includes(method) ? method : methods[0];
+  const ic = m => /bank/i.test(m) ? 'bank' : /usdt|crypto|btc|trc/i.test(m) ? 'coin' : 'phone';
+  const amount = h('input', { name: 'amount', type: 'number', min: settings.minDeposit / 100, step: '0.01', required: true, placeholder: `Minimum ${settings.minDeposit / 100}` });
+  const presets = [500, 1000, 2000, 5000].filter(v => v * 100 >= settings.minDeposit);
+  const btn = h('button', { class: 'btn primary lg block', type: 'submit' }, icon('check', 17), 'Submit deposit');
+  form.replaceChildren(
+    h('label', { style: 'margin-top:0' }, '1. Choose a payment method'),
+    h('div', { class: 'methods' }, methods.map(m =>
+      h('div', { class: `method ${m === method ? 'active' : ''}`, onclick: () => { method = m; renderDepositForm(); } }, h('span', { class: 'mi' }, icon(ic(m), 16)), m))),
+    h('label', {}, '2. Send the payment'),
+    h('div', { class: 'info' }, settings.paymentInstructions),
+    h('label', {}, `3. Amount sent (${settings.currency})`, displayCode() !== settings.currency ? h('span', { class: 'muted small', style: 'font-weight:500' }, ` · pay in ${settings.currency}, shown in ${displayCode()} elsewhere`) : null),
+    amount,
+    h('div', { class: 'amounts' }, presets.map(v => h('button', { type: 'button', onclick: () => { amount.value = v; } }, `${settings.currency} ${v.toLocaleString()}`))),
+    h('label', {}, '4. Transaction ID'),
+    h('input', { name: 'txnRef', required: true, maxlength: 100, placeholder: 'e.g. 012345678901' }),
+    h('div', { style: 'height:20px' }),
+    btn);
+  form.onsubmit = e => {
+    e.preventDefault();
+    busy(btn, async () => {
+      await api('/deposits', { ...Object.fromEntries(new FormData(form)), method });
+      form.reset();
+      toast('Deposit submitted. Your balance will update after approval.', 'success');
+      await loadDeposits();
+    })();
+  };
+}
+
+async function loadDeposits() {
+  renderDepositForm();
+  const list = await api('/deposits');
+  $('w-deposits').replaceChildren(table(['Date', 'Method', 'Transaction ID', 'Amount', 'Status', 'Note'],
+    list.map(d => h('tr', {},
+      h('td', { class: 'muted' }, dateTime(d.created_at)), h('td', {}, h('span', { class: 'cell' }, d.method)), h('td', { class: 'mono' }, d.txn_ref),
+      h('td', { class: 'num', style: 'font-weight:600' }, money(d.amount)), h('td', {}, badge(d.status)), h('td', { class: 'wrap muted' }, d.admin_note || ''))),
+    emptyState('card', 'No deposits yet', 'Use the form to add funds.')));
+}
+
+async function loadTransactions() {
+  const list = await api('/transactions');
+  $('w-transactions').replaceChildren(table(['Date', 'Type', 'Details', 'Amount'],
+    list.map(t => h('tr', {},
+      h('td', { class: 'muted' }, dateTime(t.created_at)), h('td', {}, badge(t.type)), h('td', { class: 'wrap' }, t.note || ''),
+      h('td', { class: t.amount >= 0 ? 'pos' : 'neg' }, (t.amount >= 0 ? '+' : '') + money(t.amount)))),
+    emptyState('receipt', 'No transactions yet', 'Every balance change is listed here.')));
+}
+
+// ======================================================================= help
+function renderHelp() {
+  const ttl = settings.orderTtlMinutes;
+  const faq = [
+    ['What is a virtual number?', 'A real phone number you rent for a short time to receive an SMS verification code, for example to sign up on WhatsApp or Telegram.'],
+    ['How long do I have to receive the code?', `Each number stays active for ${ttl} minutes. If no SMS arrives in that time, the order is cancelled and your money is returned automatically.`],
+    ['When do I get a refund?', 'Automatically, whenever no code is received: if you cancel (allowed 2 minutes after buying) or if the number expires. Refunds go straight back to your balance.'],
+    ['What are Gold partners?', 'Gold partners are the top-ranked number suppliers with the best delivery rates. They can cost a little more but are the most reliable.'],
+    ['Can I get a second code on the same number?', 'Yes. After the first code arrives, tap “Another code” to wait for a new SMS on the same number at no extra cost.'],
+    ['How do I add funds?', 'Open Wallet, choose a payment method, send the payment, then submit the amount and transaction ID. Your balance is added after we verify it.'],
+  ];
+  $('faq').replaceChildren(...faq.map(([q, a], i) => h('details', i === 0 ? { open: true } : {}, h('summary', {}, q), h('p', {}, a))));
+
+  const sup = settings.support || {};
+  const items = [];
+  if (sup.whatsapp) items.push(['WhatsApp', `+${sup.whatsapp}`, `https://wa.me/${sup.whatsapp}`, 'message', 'linear-gradient(135deg,#25d366,#128c7e)']);
+  if (sup.telegram) items.push(['Telegram', `@${sup.telegram}`, `https://t.me/${sup.telegram}`, 'send', 'linear-gradient(135deg,#38bdf8,#0284c7)']);
+  if (sup.email) items.push(['Email', sup.email, `mailto:${sup.email}`, 'mail', 'var(--grad)']);
+  $('contacts').replaceChildren(...(items.length
+    ? items.map(([t, v, href, ic, bg]) => h('a', { class: 'contact', href, target: '_blank', rel: 'noopener' },
+        h('span', { class: 'ci', style: `background:${bg}` }, icon(ic, 20)), h('div', {}, t, h('small', {}, v)), h('span', { class: 'spacer' }), icon('right', 18)))
+    : [emptyState('message', 'Support contacts coming soon', 'The admin can add WhatsApp, Telegram or email in Settings.')]));
+}
+
+// ======================================================================= promo slider
+const PROMO_TAGS = [['grid', 'New providers'], ['globe', 'USA numbers'], ['star', 'Gold partners'], ['shield', 'Refund guarantee'], ['wallet', 'Easy top-up']];
+
+function promoArt(i) {
+  const k = i % 5;
+  if (k === 0) {
+    // four provider badges floating
+    const list = (settings.servers || []).slice(0, 4);
+    const spots = ['left:0;top:0', 'right:0;top:44px;animation-delay:-1.5s', 'left:0;top:92px;animation-delay:-3s', 'right:0;top:136px;animation-delay:-4.5s'];
+    return h('div', { class: 'art' }, list.map((x, j) =>
+      h('div', { class: 'pbub', style: spots[j] }, provAvatar(x), h('div', {}, h('b', {}, x.name), h('small', {}, (x.tagline || '').split('·')[0].trim())))));
+  }
+  if (k === 1) {
+    const ico = (code, name, style) => h('span', { class: 'ico', style }, serviceIcon(code, name));
+    return h('div', { class: 'art' },
+      h('div', { class: 'usa' }, flag('us', 'USA', '')),
+      ico('wa', 'WhatsApp', 'left:6px;top:4px'),
+      ico('tg', 'Telegram', 'right:6px;top:10px;animation-delay:-2s'),
+      h('div', { class: 'bubble', style: 'left:14px;bottom:2px;animation-delay:-3s' }, serviceIcon('wa', 'WhatsApp', 'xs'),
+        h('div', {}, h('small', {}, '+1 USA · now'), 'Your code: ', h('b', {}, '482 913'))));
+  }
+  if (k === 2) {
+    return h('div', { class: 'art' }, h('div', { class: 'medal' }, h('div', {}, icon('star', 40), 'GOLD')));
+  }
+  if (k === 3) {
+    return h('div', { class: 'art' }, h('div', { class: 'big' },
+      h('div', { class: 'ring' }), h('div', { class: 'ring-in' }, h('div', {}, '100%', h('small', {}, 'REFUND')))));
+  }
+  const pay = (label, color, style) => h('div', { class: 'pay', style }, h('i', { style: `background:${color}` }), label);
+  return h('div', { class: 'art' },
+    pay('JazzCash', '#e11d48', 'left:10px;top:8px'),
+    pay('Easypaisa', '#16a34a', 'right:0;top:52px;animation-delay:-2s'),
+    pay('USDT', '#14b8a6', 'left:30px;top:104px;animation-delay:-4s'),
+    pay('Bank', '#2563eb', 'right:26px;bottom:-4px;animation-delay:-1s'));
+}
+
+let promoTimer = null;
+function renderPromos() {
+  const wrap = $('promo-wrap');
+  const promos = settings.promos || [];
+  if (!promos.length) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+
+  let idx = 0;
+  const track = h('div', { class: 'promo-track' }, promos.map((p, i) => {
+    const [ic, tag] = PROMO_TAGS[i % 5];
+    const external = p.link.startsWith('http');
+    return h('div', { class: `slide t${i % 5}` },
+      h('div', { class: 'copy' },
+        h('span', { class: 'tag' }, icon(ic, 13), tag),
+        h('h2', {}, p.title),
+        h('p', {}, p.subtitle),
+        p.button ? h('a', { class: 'btn cta', href: p.link, ...(external ? { target: '_blank', rel: 'noopener' } : {}) }, p.button, icon('right', 15)) : null),
+      promoArt(i));
+  }));
+  const dots = h('div', { class: 'promo-dots' }, promos.map((_, i) => h('button', { 'aria-label': `Banner ${i + 1}`, onclick: () => go(i, true) })));
+  const nav = promos.length > 1
+    ? h('div', { class: 'promo-nav' },
+        h('button', { 'aria-label': 'Previous', onclick: () => go(idx - 1, true) }, icon('left', 16)),
+        h('button', { 'aria-label': 'Next', onclick: () => go(idx + 1, true) }, icon('right', 16)))
+    : null;
+  const slider = h('div', { class: 'promo' }, track, promos.length > 1 ? dots : null, nav);
+
+  function go(i, manual) {
+    idx = (i + promos.length) % promos.length;
+    track.style.transform = `translateX(-${idx * 100}%)`;
+    [...dots.children].forEach((d, j) => d.classList.toggle('on', j === idx));
+    if (manual) start();
+  }
+  function start() {
+    clearInterval(promoTimer);
+    if (promos.length > 1) promoTimer = setInterval(() => { if (!document.hidden) go(idx + 1); }, 5500);
+  }
+  slider.addEventListener('mouseenter', () => clearInterval(promoTimer));
+  slider.addEventListener('mouseleave', start);
+
+  // swipe on touch screens
+  let x0 = null;
+  slider.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') x0 = e.clientX; });
+  slider.addEventListener('pointerup', e => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) go(idx + (dx < 0 ? 1 : -1), true);
+  });
+
+  const side = h('div', { class: 'promo-side' },
+    h('a', { class: 'offer gold', href: '#buy' },
+      h('div', {}, h('div', { class: 'o-top' }, goldBadge(), h('h3', {}, 'Gold partners')),
+        h('p', { style: 'margin-top:6px' }, 'Best delivery rate on Provider A.')),
+      h('span', { class: 'go' }, 'Choose Gold', icon('right', 14))),
+    h('a', { class: 'offer dark', href: '#wallet' },
+      h('div', {}, h('p', {}, 'Your balance'), h('div', { class: 'bal', id: 'offer-balance' }, money(me.balance))),
+      h('span', { class: 'go' }, 'Top up now', icon('right', 14))));
+
+  wrap.replaceChildren(slider, side);
+  go(0);
+  start();
+}
+
+// ======================================================================= events
+window.addEventListener('hashchange', route);
+// ---- currency switcher (display only; money is always stored in the site currency)
+const CUR_NAMES = { PKR: 'Pakistani rupee', USD: 'US dollar', USDT: 'Tether (USDT)', EUR: 'Euro', INR: 'Indian rupee', AED: 'UAE dirham', GBP: 'British pound', SAR: 'Saudi riyal' };
+const CUR_FLAGS = { PKR: 'pk', USD: 'us', EUR: 'eu', INR: 'in', AED: 'ae', GBP: 'gb', SAR: 'sa' };
+
+function curIcon(code) {
+  return CUR_FLAGS[code] ? flag(CUR_FLAGS[code], code, 'xs') : h('span', { class: 'cur-coin' }, '₮');
+}
+
+function renderCurrencyMenu() {
+  const list = settings.currencies || [];
+  const cur = displayCode();
+  $('cur-label').textContent = cur;
+  $('cur-select').classList.toggle('hidden', list.length < 2);
+  $('cur-menu').replaceChildren(
+    h('div', { class: 'pm-head' }, 'Show prices in'),
+    ...list.map(c => h('button', { class: `cur-item ${c.code === cur ? 'active' : ''}`, role: 'option', onclick: () => chooseCurrency(c.code) },
+      curIcon(c.code),
+      h('span', { class: 'cur-txt' }, h('b', {}, c.code), h('small', {}, CUR_NAMES[c.code] || c.code)),
+      c.code === cur ? icon('check', 14) : null)));
+}
+
+async function chooseCurrency(code) {
+  chosenCurrency = code;
+  try { localStorage.setItem('currency', code); } catch { /* private mode */ }
+  closeCurMenu();
+  await loadMe();             // balance, banner and menu in the new currency
+  renderActive();
+  if (offers.length && selected) renderOffers();
+  if (mailServices.length) renderEmailServices();
+  if (mailSelected) selectMailService(mailSelected);
+  route();                    // re-draw the page you are on (dashboard stats, history, wallet...)
+  toast(`Prices now shown in ${code}`, 'success');
+}
+
+function closeCurMenu() {
+  $('cur-menu').classList.add('hidden');
+  $('cur-btn').setAttribute('aria-expanded', 'false');
+  $('cur-select').classList.remove('open');
+}
+
+$('cur-btn').addEventListener('click', e => {
+  e.stopPropagation();
+  const open = $('cur-menu').classList.toggle('hidden') === false;
+  $('cur-btn').setAttribute('aria-expanded', String(open));
+  $('cur-select').classList.toggle('open', open);
+});
+document.addEventListener('click', e => { if (!e.target.closest('#cur-select')) closeCurMenu(); });
+
+$('user-menu-btn').addEventListener('click', e => { e.stopPropagation(); $('user-menu').classList.toggle('hidden'); });
+document.addEventListener('click', e => { if (!e.target.closest('#user-menu')) $('user-menu').classList.add('hidden'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('user-menu').classList.add('hidden'); });
+$('logout').addEventListener('click', logout);
+
+$$('#rank button').forEach(b => b.addEventListener('click', () => {
+  if (rank === b.dataset.rank) return;
+  rank = b.dataset.rank;
+  $$('#rank button').forEach(x => x.classList.toggle('active', x === b));
+  loadOffers();
+}));
+$('service-search').addEventListener('input', renderServices);
+$('email-search').addEventListener('input', renderEmailServices);
+$('email-more').addEventListener('click', () => { mailShowAll = !mailShowAll; renderEmailServices(); });
+$('email-back').addEventListener('click', () => {
+  mailSelected = null; setEmailStep(1);
+  $('email-domain-step').classList.add('hidden'); $('email-service-step').classList.remove('hidden');
+});
+$('prov-current').addEventListener('click', e => {
+  e.stopPropagation();
+  const open = $('prov-menu').classList.toggle('hidden') === false;
+  $('prov-current').setAttribute('aria-expanded', String(open));
+  $('prov-select').classList.toggle('open', open);
+});
+document.addEventListener('click', e => { if (!e.target.closest('#prov-select')) closeProvMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeProvMenu(); });
+$('more-services').addEventListener('click', () => {
+  showAll = !showAll;
+  renderPopular(); renderServices();
+  if (showAll) $('services').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('country-search').addEventListener('input', renderOffers);
+$('change-service').addEventListener('click', () => {
+  selected = null;
+  setStep(1);
+  $('country-step').classList.add('hidden');
+  $('service-step').classList.remove('hidden');
+});
+$('hist-filter').addEventListener('change', renderHistory);
+$$('#wallet-tabs .tab').forEach(t => t.addEventListener('click', () => {
+  $$('#wallet-tabs .tab').forEach(x => x.classList.toggle('active', x === t));
+  $('w-deposits').classList.toggle('hidden', t.dataset.wtab !== 'deposits');
+  $('w-transactions').classList.toggle('hidden', t.dataset.wtab !== 'transactions');
+}));
+$('name-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/me/profile', Object.fromEntries(new FormData(e.target)));
+    await loadMe();
+    toast('Name updated', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+});
+$('pw-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/auth/password', Object.fromEntries(new FormData(e.target)));
+    e.target.reset();
+    toast('Password changed', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+// ======================================================================= start
+await loadMe();
+ensureServer();
+renderServerTabs();
+renderProvStrip();
+renderPromos();
+loadServices();
+await loadActive();
+route();
+setInterval(tickTimers, 1000);
+(async function poll() {
+  try { await loadActive(); } catch { /* keep polling */ }
+  setTimeout(poll, active.length ? 4000 : 20000);
+})();
+setInterval(() => loadMe().catch(() => {}), 30000);

@@ -1,0 +1,5 @@
+# Never upload secrets or the local database
+.env
+data/
+node_modules/
+.claude/

@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard – SMS Panel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topnav">
+  <div class="topnav-in">
+    <a class="brand" href="#dashboard"><span class="logo"><i data-icon="message" data-size="17"></i></span><span class="site-name">SMS Panel</span></a>
+    <nav class="links">
+      <a href="#dashboard" data-nav="dashboard">Dashboard</a>
+      <a href="#buy" data-nav="buy">Buy Number</a>
+      <a href="#email" data-nav="email">Buy Email <span class="new-pill">New</span></a>
+      <a href="#numbers" data-nav="numbers">My Numbers <span class="count hidden" id="nav-active"></span></a>
+      <a href="#wallet" data-nav="wallet">Wallet</a>
+      <a href="#help" data-nav="help">Help</a>
+    </nav>
+    <div class="nav-right">
+      <div class="cur-select" id="cur-select">
+        <button class="cur-btn" id="cur-btn" aria-haspopup="listbox" aria-expanded="false" title="Change currency"><span id="cur-label">PKR</span><i data-icon="right" data-size="13"></i></button>
+        <div class="cur-menu hidden" id="cur-menu" role="listbox"></div>
+      </div>
+      <a class="balance-chip" href="#wallet"><i data-icon="wallet" data-size="15"></i><span id="balance">…</span></a>
+      <div class="menu-wrap">
+        <button class="avatar-btn" id="user-menu-btn" aria-label="Account menu" aria-haspopup="true"><span class="avatar" id="avatar"></span></button>
+        <div class="dropdown hidden" id="user-menu">
+          <div class="who"><b id="side-name"></b><span id="side-email"></span></div>
+          <a href="#profile"><i data-icon="user" data-size="16"></i> Profile</a>
+          <a href="#wallet"><i data-icon="plus" data-size="16"></i> Add funds</a>
+          <a href="/admin" id="admin-link" class="hidden"><i data-icon="sliders" data-size="16"></i> Admin panel</a>
+          <button id="logout" class="danger"><i data-icon="logout" data-size="16"></i> Log out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="content">
+  <div class="page-head">
+    <div><h1 id="page-title">Dashboard</h1><p id="page-sub"></p></div>
+  </div>
+
+      <div id="mock-notice" class="notice hidden"><i data-icon="alert" data-size="16"></i> Test mode: numbers and codes are simulated. Add your SMSBower API key to the .env file to go live.</div>
+      <div id="announcement" class="notice brand hidden"></div>
+
+      <!-- ======================== DASHBOARD -->
+      <section class="page" data-page="dashboard">
+        <div class="promo-wrap" id="promo-wrap"></div>
+
+        <div class="prov-strip" id="prov-strip"></div>
+
+        <div class="banner">
+          <div>
+            <div class="hi"><i data-icon="sparkle" data-size="15"></i> <span id="greet">Welcome back</span></div>
+            <h2 id="hello">Hello!</h2>
+            <p>Get a virtual number for 1,000+ services in seconds. No code? You get your money back automatically.</p>
+            <div class="acts">
+              <a class="btn white" href="#buy"><i data-icon="bag" data-size="16"></i> Buy a number</a>
+              <a class="btn glass" href="#wallet"><i data-icon="plus" data-size="16"></i> Add funds</a>
+            </div>
+          </div>
+          <div class="bal">
+            <div class="l">Available balance</div>
+            <div class="v" id="hero-balance">…</div>
+            <div class="l" id="hero-sub"></div>
+          </div>
+        </div>
+
+        <div class="g g-4 mt" id="stat-cards"></div>
+
+        <div class="g g-main mt">
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="chart" data-size="20"></i></span>
+              <div><h2>Spending</h2><div class="sub">Last 14 days</div></div>
+              <div class="spacer"></div>
+              <div class="month-cmp" id="month-cmp"></div>
+            </div>
+            <div id="chart"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="percent" data-size="20"></i></span>
+              <div><h2>Order results</h2><div class="sub">What happened to your numbers</div></div>
+            </div>
+            <div class="donut-wrap" id="donut"></div>
+          </div>
+        </div>
+
+        <div class="g g-3 mt">
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="trend" data-size="20"></i></span>
+              <div><h2>Most used</h2><div class="sub">Your top services</div></div>
+            </div>
+            <div class="toplist" id="top-services"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="globe" data-size="20"></i></span>
+              <div><h2>Top countries</h2><div class="sub">Where your numbers come from</div></div>
+            </div>
+            <div class="toplist" id="top-countries"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="grid" data-size="20"></i></span>
+              <div><h2>Your providers</h2><div class="sub">Orders and success rate</div></div>
+            </div>
+            <div class="toplist" id="top-providers"></div>
+          </div>
+        </div>
+
+        <div class="g g-main mt">
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="zap" data-size="20"></i></span>
+              <div><h2>Quick buy</h2><div class="sub">Popular services, one tap away</div></div>
+              <div class="spacer"></div>
+              <a class="btn sm" href="#buy">All services <i data-icon="right" data-size="14"></i></a>
+            </div>
+            <div class="quick" id="quick"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="inbox" data-size="20"></i></span>
+              <div><h2>Active numbers</h2><div class="sub">Live codes</div></div>
+            </div>
+            <div class="active-list" data-compact="1"></div>
+          </div>
+        </div>
+
+        <div class="g g-main mt">
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="list" data-size="20"></i></span>
+              <div><h2>Recent orders</h2><div class="sub">Your last 5 numbers</div></div>
+              <div class="spacer"></div>
+              <a class="btn sm" href="#numbers">View all <i data-icon="right" data-size="14"></i></a>
+            </div>
+            <div class="table-wrap" id="recent"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="receipt" data-size="20"></i></span>
+              <div><h2>Recent activity</h2><div class="sub">Balance changes</div></div>
+              <div class="spacer"></div>
+              <a class="btn sm" href="#wallet">Wallet <i data-icon="right" data-size="14"></i></a>
+            </div>
+            <div class="timeline" id="activity"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================== BUY -->
+      <section class="page hidden" data-page="buy">
+        <div class="g g-buy">
+          <div class="card" id="buy-card">
+            <div class="prov-pick">
+              <div class="eyebrow">Provider</div>
+              <div class="prov-select" id="prov-select">
+                <button class="prov-current" id="prov-current" aria-haspopup="listbox" aria-expanded="false"></button>
+                <div class="prov-menu hidden" id="prov-menu" role="listbox"></div>
+              </div>
+            </div>
+            <div class="stepper">
+              <span class="step on" id="st1"><span class="n">1</span> Service</span><span class="step-line"></span>
+              <span class="step" id="st2"><span class="n">2</span> Country</span><span class="step-line"></span>
+              <span class="step" id="st3"><span class="n">3</span> Receive code</span>
+            </div>
+
+            <div id="service-step">
+              <div class="search"><i data-icon="search" data-size="18"></i><input id="service-search" placeholder="Search 1,000+ services…" autocomplete="off"></div>
+              <div id="popular-wrap">
+                <div class="svc-head"><span class="eyebrow">Popular services</span><span class="muted small" id="svc-count"></span></div>
+                <div class="svc-grid" id="popular"><div class="empty">Loading services…</div></div>
+                <button class="more-btn" id="more-services"><i data-icon="grid" data-size="15"></i> <span>More services</span> <i data-icon="right" data-size="15"></i></button>
+              </div>
+              <div class="hidden all-box" id="services"></div>
+            </div>
+
+            <div id="country-step" class="hidden">
+              <div class="selected-service">
+                <button class="icon-btn" id="change-service" title="Back to services" aria-label="Back"><i data-icon="left" data-size="18"></i></button>
+                <span id="sel-icon"></span>
+                <div style="flex:1;min-width:0"><h2 id="sel-name"></h2><div class="muted small">Choose a country and partner</div></div>
+              </div>
+              <div class="toolbar">
+                <div class="seg" id="rank">
+                  <button class="active" data-rank="all"><i data-icon="globe" data-size="14"></i> All</button>
+                  <button class="gold" data-rank="gold"><i data-icon="star" data-size="13"></i> Gold</button>
+                </div>
+                <div class="search"><i data-icon="search" data-size="18"></i><input id="country-search" placeholder="Search countries…" autocomplete="off"></div>
+              </div>
+              <p class="hint" id="rank-hint"></p>
+              <div class="list" id="countries"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="inbox" data-size="20"></i></span>
+              <div><h2>Active numbers</h2><div class="sub">Codes appear here automatically</div></div>
+            </div>
+            <div class="active-list" data-kind="number" data-empty="number"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================== BUY EMAIL -->
+      <section class="page hidden" data-page="email">
+        <div class="g g-buy">
+          <div class="card" id="email-card">
+            <div class="mail-hero">
+              <span class="mail-ic"><i data-icon="mail" data-size="20"></i></span>
+              <div><b>Email for verification</b><small>Get a Gmail, Outlook or iCloud address and receive the code here</small></div>
+            </div>
+            <div class="stepper">
+              <span class="step on" id="est1"><span class="n">1</span> Service</span><span class="step-line"></span>
+              <span class="step" id="est2"><span class="n">2</span> Email type</span><span class="step-line"></span>
+              <span class="step" id="est3"><span class="n">3</span> Receive code</span>
+            </div>
+            <div id="email-service-step">
+              <div class="search"><i data-icon="search" data-size="18"></i><input id="email-search" placeholder="Search email services…" autocomplete="off"></div>
+              <div id="email-popular-wrap">
+                <div class="svc-head"><span class="eyebrow">Popular services</span><span class="muted small" id="email-count"></span></div>
+                <div class="svc-grid" id="email-popular"><div class="empty">Loading services…</div></div>
+                <button class="more-btn" id="email-more"><i data-icon="grid" data-size="15"></i> <span>More services</span> <i data-icon="right" data-size="15"></i></button>
+              </div>
+              <div class="hidden all-box" id="email-all"></div>
+            </div>
+            <div id="email-domain-step" class="hidden">
+              <div class="selected-service">
+                <button class="icon-btn" id="email-back" title="Back to services" aria-label="Back"><i data-icon="left" data-size="18"></i></button>
+                <span id="email-sel-icon"></span>
+                <div style="flex:1;min-width:0"><h2 id="email-sel-name"></h2><div class="muted small">Choose an email type</div></div>
+              </div>
+              <div class="domain-grid" id="email-domains"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="mail" data-size="20"></i></span>
+              <div><h2>Active emails</h2><div class="sub">Codes appear here automatically</div></div>
+            </div>
+            <div class="active-list" data-kind="email" data-empty="email"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================== MY NUMBERS -->
+      <section class="page hidden" data-page="numbers">
+        <div class="card-head"><h2>Active now</h2></div>
+        <div class="active-list orders-grid" data-grid="1"></div>
+        <div class="card mt">
+          <div class="card-head">
+            <span class="head-ic"><i data-icon="list" data-size="20"></i></span>
+            <div><h2>Order history</h2><div class="sub">Every number you bought</div></div>
+            <div class="spacer"></div>
+            <select id="hist-filter" style="width:auto">
+              <option value="">All orders</option><option value="ok">Code received</option><option value="refunded">Refunded</option>
+            </select>
+          </div>
+          <div class="table-wrap" id="history"></div>
+        </div>
+      </section>
+
+      <!-- ======================== WALLET -->
+      <section class="page hidden" data-page="wallet">
+        <div class="g g-main">
+          <div>
+            <div class="wallet-card">
+              <div class="l"><i data-icon="wallet" data-size="16"></i> Available balance</div>
+              <div class="v" id="w-balance">…</div>
+              <div class="row2">
+                <div>Total deposited<b id="w-deposited">…</b></div>
+                <div>Total spent<b id="w-spent">…</b></div>
+                <div>Refunded<b id="w-refunded">…</b></div>
+              </div>
+            </div>
+            <div class="card mt">
+              <div class="card-head">
+                <div class="tabs" id="wallet-tabs">
+                  <button class="tab active" data-wtab="deposits"><i data-icon="card" data-size="15"></i> Deposits</button>
+                  <button class="tab" data-wtab="transactions"><i data-icon="receipt" data-size="15"></i> Transactions</button>
+                </div>
+              </div>
+              <div class="table-wrap" id="w-deposits"></div>
+              <div class="table-wrap hidden" id="w-transactions"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="plus" data-size="20"></i></span>
+              <div><h2>Add funds</h2><div class="sub">Balance is added after we verify the payment</div></div>
+            </div>
+            <form id="deposit-form"></form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================== PROFILE -->
+      <section class="page hidden" data-page="profile">
+        <div class="g g-main">
+          <div class="card">
+            <div class="profile-hero">
+              <span class="avatar xl" id="p-avatar"></span>
+              <div class="who">
+                <h2 id="p-name"></h2>
+                <div class="muted" id="p-email"></div>
+                <span class="level" id="p-level"></span>
+              </div>
+            </div>
+            <div class="kv" id="p-kv"></div>
+            <form id="name-form" style="max-width:440px;margin-top:8px">
+              <label>Display name</label>
+              <div style="display:flex;gap:8px"><input name="name" id="p-name-input" maxlength="80"><button class="btn dark"><i data-icon="check" data-size="15"></i> Save</button></div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="lock" data-size="20"></i></span>
+              <div><h2>Security</h2><div class="sub">Change your password</div></div>
+            </div>
+            <form id="pw-form">
+              <label>Current password</label><input name="current" type="password" autocomplete="current-password" required>
+              <label>New password</label><input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters">
+              <div style="height:18px"></div>
+              <button class="btn primary block"><i data-icon="lock" data-size="15"></i> Update password</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================== HELP -->
+      <section class="page hidden" data-page="help">
+        <div class="card">
+          <div class="card-head"><div><h2>How it works</h2><div class="sub">Get your verification code in 3 simple steps</div></div></div>
+          <div class="steps3">
+            <div class="how"><div class="n">1</div><h3>Pick a service</h3><p>Choose WhatsApp, Telegram, Google or any of 1,000+ services, then a country.</p></div>
+            <div class="how"><div class="n">2</div><h3>Get your number</h3><p>We give you a fresh number instantly. Enter it in the app you want to verify.</p></div>
+            <div class="how"><div class="n">3</div><h3>Receive the code</h3><p>The SMS code appears on your screen. No code? The money returns to your balance.</p></div>
+          </div>
+        </div>
+        <div class="g g-main mt">
+          <div class="card">
+            <div class="card-head"><span class="head-ic"><i data-icon="help" data-size="20"></i></span><div><h2>Frequently asked questions</h2></div></div>
+            <div class="faq" id="faq"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><span class="head-ic"><i data-icon="message" data-size="20"></i></span><div><h2>Contact support</h2><div class="sub">We usually reply within minutes</div></div></div>
+            <div class="g" id="contacts" style="gap:12px"></div>
+          </div>
+        </div>
+      </section>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
