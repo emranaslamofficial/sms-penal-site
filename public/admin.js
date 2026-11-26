@@ -110,7 +110,7 @@ async function loadProviders() {
       h('div', { class: 'top' }, h('span', { class: 'chip tone-violet' }, icon('wallet', 20)), h('div', { class: 'label' }, label),
         h('span', { class: `state ${b.mode}` }, modeText[b.mode] || b.mode)),
       h('div', { class: 'value' }, b.balance != null ? '$' + Number(b.balance).toFixed(2) : '—'),
-      h('div', { class: 'foot' }, b.error ? 'Error: ' + b.error : b.mode === 'not_configured' ? 'Add SMSACTIVATE_API_KEY to .env and restart' : 'Wallet balance'));
+      h('div', { class: 'foot' }, b.error ? 'Error: ' + b.error : b.mode === 'not_configured' ? 'Add the SMS Activate API key in .env or config.php' : 'Wallet balance'));
   };
   const cards = d.providers.map(p => {
     const name = h('input', { value: p.name, maxlength: 30 });

@@ -1,0 +1,26 @@
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Private folders and files
+RewriteRule ^(lib|data)(/|$) - [F,L]
+RewriteRule ^(config\.php|README.*\.txt)$ - [F,L]
+
+# API -> PHP router
+RewriteCond %{REQUEST_URI} !^/api/index\.php
+RewriteRule ^api(/.*)?$ api/index.php [L,QSA]
+
+# Clean page URLs: /app -> app.html, /admin -> admin.html
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.html -f
+RewriteRule ^(.+?)/?$ $1.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+<FilesMatch "\.(html|js|css)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>
