@@ -50,6 +50,7 @@ function active_providers(?array $s = null): array
 function provider_name(string $id): string
 {
     if ($id === EMAIL_PROVIDER) return 'Email';
+    if ($id === 'sarent') return 'Rental';
     $p = provider_by_id($id);
     if (!$p) return $id;
     return (get_settings()["provider_{$p['id']}_name"] ?? '') ?: $p['defaultName'];

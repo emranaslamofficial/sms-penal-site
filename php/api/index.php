@@ -143,6 +143,7 @@ function public_settings(): array
         'promos' => parse_promos($s['promo_banners'] ?? ''),
         'orderTtlMinutes' => cfg()['orderTtlMinutes'],
         'mock' => cfg()['mock'],
+        'rent' => rent_enabled(),
     ];
 }
 
@@ -313,7 +314,7 @@ function route(string $m, string $path, array $Q, array $B): void
     if ($m === 'GET' && $path === '/orders') {
         $u = require_user();
         $active = ($Q['active'] ?? '') === '1';
-        $kind = in_array($Q['kind'] ?? '', ['number', 'email'], true) ? $Q['kind'] : null;
+        $kind = in_array($Q['kind'] ?? '', ['number', 'email', 'rent'], true) ? $Q['kind'] : null;
         $sql = 'SELECT * FROM orders WHERE user_id = ?' . ($active ? " AND status IN ('pending','waiting','received')" : '') . ($kind ? ' AND kind = ?' : '') . ' ORDER BY id DESC LIMIT 100';
         send(200, array_map('public_order', rows($sql, $kind ? [$u['id'], $kind] : [$u['id']])));
     }
@@ -329,6 +330,23 @@ function route(string $m, string $path, array $Q, array $B): void
         if ($mm[2] === 'cancel') send(200, cancel_order($u, $mm[1]));
         if ($mm[2] === 'retry') send(200, request_another_code($u, $mm[1]));
         send(200, finish_order($u, $mm[1]));
+    }
+
+    // ---- rental numbers
+    if ($m === 'GET' && $path === '/rent/catalog') {
+        require_user();
+        send(200, get_rent_catalog((string) ($Q['country'] ?? '187'), (int) ($Q['hours'] ?? 24)));
+    }
+    if ($m === 'POST' && $path === '/rent/orders') {
+        $u = require_user();
+        rate_limit('rent', 20, 60000);
+        send(200, rent_number($u, $B['service'] ?? '', $B['country'] ?? '', $B['hours'] ?? 0, $B['expectedPrice'] ?? null));
+    }
+    if (preg_match('#^/orders/(\d+)/extend$#', $path, $mm)) {
+        $u = require_user();
+        if ($m === 'GET') send(200, rent_extend_options($u, $mm[1]));
+        rate_limit('rent-extend', 20, 60000);
+        send(200, rent_extend($u, $mm[1], $B['hours'] ?? 0, $B['expectedPrice'] ?? null));
     }
 
     // ---- wallet
@@ -483,6 +501,7 @@ function admin_route(string $m, string $path, array $Q, array $B): void
             if (in_array($key, ['usd_rate', 'margin_percent', 'min_deposit'], true) && (!is_numeric($value) || (float) $value < 0)) {
                 send(400, ['error' => "$key must be a number"]);
             }
+            if (in_array($key, ['rent_enabled', 'currency_auto'], true)) $value = $value === '0' ? '0' : '1';
             set_setting($key, mb_substr($value, 0, 2000));
         }
         clear_catalog_cache();

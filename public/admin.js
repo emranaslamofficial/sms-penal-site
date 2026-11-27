@@ -195,6 +195,7 @@ const GROUPS = [
     ['currency', 'Currency code (shown to users)', 'text'],
     ['usd_rate', '1 USD = ? in your currency', 'number'],
     ['margin_percent', 'Profit margin % added to the provider price', 'number'],
+    ['rent_enabled', 'Rental numbers (1 to 30 days)', 'onoff'],
     ['currency_auto', 'Exchange rates for the currency switcher', 'fx'],
     ['currency_rates', 'Display currencies, one per line: CODE=rate (1 unit = ? in your currency), e.g. USD=280', 'textarea'],
   ]],
@@ -236,6 +237,9 @@ async function loadSettings() {
         fields.map(([key, label, type]) => [
           h('label', {}, label),
           type === 'fx' ? fxControl(s)
+            : type === 'onoff' ? h('select', { name: key },
+                h('option', { value: '1', selected: s[key] !== '0' }, 'On: users can rent numbers (SMS Activate)'),
+                h('option', { value: '0', selected: s[key] === '0' }, 'Off: hide the Rent Number page'))
             : type === 'textarea' ? h('textarea', { name: key }, s[key] || '')
             : h('input', { name: key, type, step: type === 'number' ? 'any' : null, value: s[key] || '' }),
         ])))),

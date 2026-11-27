@@ -28,9 +28,9 @@ final class SmsActivateReal
 {
     private static float $last = 0;
 
-    private function call(string $method, string $path, ?array $body = null, bool $auth = true, float $timeout = 20)
+    private function call(string $method, string $path, ?array $body = null, bool $auth = true, float $timeout = 20, array $extra = [])
     {
-        $headers = ['Accept' => 'application/json'];
+        $headers = ['Accept' => 'application/json'] + $extra;
         if ($auth) {
             if (cfg()['saApiKey'] === '') throw new ProviderError('NOT_CONFIGURED', 'SMS Activate API key is not set');
             $headers['X-API-KEY'] = cfg()['saApiKey'];
@@ -132,6 +132,60 @@ final class SmsActivateReal
 
     public function cancel(string $id): void { $this->call('POST', '/cancel/' . rawurlencode($id)); }
     public function resend(string $id): void { $this->call('POST', '/resend/' . rawurlencode($id)); }
+
+    // ---- rentals: one number kept for 24 hours up to 56 days, receives every SMS in that time
+    /** -> ['countries' => [ids], 'services' => [code => ['cost', 'count']]] */
+    public function rentServices(string $country, int $hours): array
+    {
+        $d = $this->call('GET', '/rent/services?country=' . (int) $country . '&duration=' . $hours, null, true, 15);
+        $out = ['countries' => array_map('strval', (array) ($d['countries'] ?? [])), 'services' => []];
+        foreach ((array) ($d['services'] ?? []) as $code => $s) {
+            if (!is_array($s)) continue;
+            // never price below what we may be charged
+            $cost = max((float) ($s['price'] ?? 0), (float) ($s['retail_price'] ?? 0));
+            if ($cost > 0) $out['services'][(string) $code] = ['cost' => $cost, 'count' => (int) ($s['quantity'] ?? 0)];
+        }
+        return $out;
+    }
+
+    public function rentOrder(string $service, string $country, int $hours): array
+    {
+        $d = $this->call('POST', '/rent/order', ['service' => $service, 'country' => (int) $country, 'duration' => $hours], true, 30);
+        if (empty($d['id']) || empty($d['phone'])) throw new ProviderError('BAD_RESPONSE', substr(json_out($d), 0, 200));
+        return ['activationId' => (string) $d['id'], 'phoneNumber' => ltrim((string) $d['phone'], '+'), 'activationCost' => (float) ($d['price'] ?? 0) ?: null];
+    }
+
+    /** Latest SMS of a rental -> ['state' => WAIT|OK|CANCEL|ENDED, 'code', 'text'] */
+    public function rentStatus(string $id): array
+    {
+        $d = $this->call('GET', '/status/' . rawurlencode($id));
+        $st = strtolower((string) ($d['status'] ?? ''));
+        $code = (string) ($d['sms_code'] ?? '');
+        $text = (string) ($d['raw_sms'] ?? '');
+        if (in_array($st, ['cancelled', 'canceled', 'refunded'], true)) return ['state' => 'CANCEL', 'code' => $code, 'text' => $text];
+        if (in_array($st, ['expired', 'completed', 'finished'], true)) return ['state' => 'ENDED', 'code' => $code, 'text' => $text];
+        return ($code !== '' || $text !== '') ? ['state' => 'OK', 'code' => $code, 'text' => $text] : ['state' => 'WAIT'];
+    }
+
+    public function rentCancel(string $id): void { $this->call('POST', '/rent/cancel/' . rawurlencode($id)); }
+
+    /** -> [['hours', 'cost']] */
+    public function rentExtendOptions(string $id): array
+    {
+        $d = $this->call('GET', '/rent/extend/' . rawurlencode($id) . '/options');
+        $out = [];
+        foreach ((array) ($d['options'] ?? []) as $o) {
+            if ((int) ($o['duration'] ?? 0) > 0 && (float) ($o['price'] ?? 0) > 0) $out[] = ['hours' => (int) $o['duration'], 'cost' => (float) $o['price']];
+        }
+        return $out;
+    }
+
+    public function rentExtend(string $id, int $hours, float $expectedCost): void
+    {
+        $key = sprintf('%04x%04x-%04x-4%03x-%04x-%04x%04x%04x', random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xffff),
+            random_int(0, 0xfff), random_int(0x8000, 0xbfff), random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xffff));
+        $this->call('POST', '/rent/extend/' . rawurlencode($id), ['duration' => $hours, 'expected_price' => $expectedCost], true, 30, ['Idempotency-Key' => $key]);
+    }
 }
 
 // ---------------------------------------------------------------- mock
@@ -210,5 +264,56 @@ final class SmsActivateMock
         $o['code'] = null;
         $o['retryAt'] = now();
         mock_set('sa' . $id, $o);
+    }
+
+    // ---- rentals (mock): first SMS after ~15 s, then a new one every ~40 s
+    public function rentServices(string $country, int $hours): array
+    {
+        $countries = ['187', '16', '6', '43', '2'];
+        if (!in_array($country, $countries, true)) return ['countries' => $countries, 'services' => []];
+        $days = $hours / 24;
+        $base = ['full' => 3.5, 'wa' => 0.9, 'tg' => 0.8, 'go' => 0.3, 'fb' => 0.25, 'ig' => 0.2, 'tw' => 0.3, 'ds' => 0.25];
+        $out = [];
+        foreach ($base as $code => $p) $out[$code] = ['cost' => round($p * (0.6 + 0.4 * $days) * (1 + (sa_seed($country) % 5) / 10), 4), 'count' => 20 + sa_seed($code . $country) % 300];
+        return ['countries' => $countries, 'services' => $out];
+    }
+
+    public function rentOrder(string $service, string $country, int $hours): array
+    {
+        $id = mock_new_id();
+        mock_set('rent' . $id, ['created' => now(), 'msgs' => 0, 'status' => 'active']);
+        return ['activationId' => $id, 'phoneNumber' => '44' . random_int(7000000000, 7999999999), 'activationCost' => null];
+    }
+
+    public function rentStatus(string $id): array
+    {
+        $o = mock_get('rent' . $id);
+        if (!$o) throw new ProviderError('NOT_FOUND', 'order not found', 404);
+        if ($o['status'] === 'cancelled') return ['state' => 'CANCEL'];
+        $n = now() - $o['created'] < 15000 ? 0 : 1 + intdiv(now() - $o['created'] - 15000, 40000);
+        if ($n === 0) return ['state' => 'WAIT'];
+        $code = (string) (100000 + (sa_seed($id . $n) * 97) % 899999);
+        return ['state' => 'OK', 'code' => $code, 'text' => "Message #$n: your login code is $code"];
+    }
+
+    public function rentCancel(string $id): void
+    {
+        $o = mock_get('rent' . $id);
+        if (!$o) throw new ProviderError('NOT_FOUND', 'order not found', 404);
+        $age = now() - $o['created'];
+        if ($age < 120000 || $age > 1200000) throw new ProviderError('CONFLICT', 'rental is not eligible', 409);
+        $o['status'] = 'cancelled';
+        mock_set('rent' . $id, $o);
+    }
+
+    public function rentExtendOptions(string $id): array
+    {
+        if (!mock_get('rent' . $id)) throw new ProviderError('NOT_FOUND', 'order not found', 404);
+        return [['hours' => 24, 'cost' => 0.9], ['hours' => 72, 'cost' => 2.1], ['hours' => 168, 'cost' => 3.9], ['hours' => 720, 'cost' => 12.5]];
+    }
+
+    public function rentExtend(string $id, int $hours, float $expectedCost): void
+    {
+        if (!mock_get('rent' . $id)) throw new ProviderError('NOT_FOUND', 'order not found', 404);
     }
 }

@@ -3,7 +3,7 @@
 // All money is stored as integers in the minor unit of the site currency (paisa for PKR).
 declare(strict_types=1);
 
-const SCHEMA_VERSION = '1';
+const SCHEMA_VERSION = '2';
 
 $GLOBALS['DB_DRIVER'] = null;
 
@@ -140,6 +140,7 @@ function default_settings(): array
         'announcement' => '',
         'currency_rates' => implode("\n", ['USD=280', 'USDT=281', 'EUR=325', 'INR=3.35', 'AED=76.2']),
         'currency_auto' => '1',
+        'rent_enabled' => '1',
         'currency_rates_updated' => '',
         'promo_banners' => implode("\n", [
             'Meet our 4 providers | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy',
@@ -307,6 +308,13 @@ function migrate(PDO $pdo, string $driver): void
         ];
     }
     foreach ($stmts as $s) $pdo->exec($s);
+
+    // v2: rental numbers keep every SMS and their rental length
+    $cols = $driver === 'mysql'
+        ? $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders'")->fetchAll(PDO::FETCH_COLUMN)
+        : array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('messages', $cols, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN messages TEXT NULL');
+    if (!in_array('rent_hours', $cols, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN rent_hours INT NULL');
 
     $defaults = default_settings();
     foreach (PROVIDERS as $p) {

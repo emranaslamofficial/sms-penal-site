@@ -1,4 +1,4 @@
-import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout } from '/common.js';
+import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout, modal } from '/common.js';
 import { serviceIcon, flag, goldBadge, POPULAR, ICON_CODES } from '/icons.js';
 
 const $ = id => document.getElementById(id);
@@ -37,6 +37,7 @@ const PAGES = {
   dashboard: { title: 'Dashboard', sub: 'Overview of your account', load: () => Promise.all([loadStats(), loadOrders()]) },
   buy: { title: 'Buy Number', sub: 'Pick a service and a country', load: async () => { if (!services.length) await loadServices(); } },
   email: { title: 'Buy Email', sub: 'Gmail, Outlook & iCloud addresses for verification codes', load: () => loadEmailServices() },
+  rent: { title: 'Rent Number', sub: 'Keep one number for days and receive every SMS', load: () => loadRent() },
   numbers: { title: 'My Numbers', sub: 'Active numbers and order history', load: () => loadOrders() },
   wallet: { title: 'Wallet', sub: 'Balance, deposits and transactions', load: () => Promise.all([loadStats(), loadDeposits(), loadTransactions()]) },
   profile: { title: 'Profile', sub: 'Your account details', load: () => loadStats() },
@@ -80,6 +81,8 @@ async function loadMe() {
   if (document.activeElement !== $('p-name-input')) $('p-name-input').value = me.name || '';
   $$('.site-name').forEach(e => { e.textContent = settings.siteName; });
   $('mock-notice').classList.toggle('hidden', !settings.mock);
+  $$('.rent-nav').forEach(e => e.classList.toggle('hidden', !settings.rent));
+  $$('.mtabs .no-rent').forEach(e => e.classList.toggle('hidden', !!settings.rent));
   $('admin-link').classList.toggle('hidden', me.role !== 'admin');
   const ann = $('announcement');
   ann.classList.toggle('hidden', !settings.announcement);
@@ -592,6 +595,17 @@ async function buyMail(d) {
 
 /** Banner shown in the right column while nothing is active */
 function emptyBanner(kind) {
+  if (kind === 'rent') {
+    return h('div', { class: 'empty-banner' },
+      h('div', { class: 'eb-top' },
+        h('div', { class: 'eb-art' }, h('div', { class: 'eb-phone' }, h('div', { class: 'eb-screen' }, h('small', {}, '30 days'), h('b', { class: 'mono' }, '+44 •••')))),
+        h('div', {},
+          h('span', { class: 'eb-tag' }, icon('sparkle', 12), 'Rental numbers'),
+          h('h3', {}, 'Your rented numbers appear here'),
+          h('p', {}, 'Rent a number for 1 to 30 days and read every SMS it receives, right here.'))),
+      h('div', { class: 'eb-steps' }, [['globe', 'Pick a country'], ['calendar', 'Choose how long'], ['message', 'Read every SMS']].map(([ic, t], i) =>
+        h('div', { class: 'eb-step' }, h('span', { class: 'eb-n' }, String(i + 1)), icon(ic, 15), h('span', {}, t)))));
+  }
   const isMail = kind === 'email';
   const steps = isMail
     ? [['grid', 'Pick a service'], ['mail', 'Choose Gmail, Outlook or iCloud'], ['message', 'Get the code right here']]
@@ -629,7 +643,154 @@ async function loadActive() {
   if (changed || first) renderActive();
 }
 
+// ======================================================================= rental numbers
+const RENT_LABEL = { 24: '1 day', 72: '3 days', 168: '7 days', 336: '14 days', 720: '30 days' };
+const hoursLabel = hrs => RENT_LABEL[hrs] || (hrs % 24 === 0 ? `${hrs / 24} days` : `${hrs} hours`);
+const rentState = (() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('rent') || '{}'); } catch { /* private mode */ }
+  return { country: saved.country || '187', hours: Number(saved.hours) || 24, data: null };
+})();
+const saveRentState = () => { try { localStorage.setItem('rent', JSON.stringify({ country: rentState.country, hours: rentState.hours })); } catch { /* ignore */ } };
+
+async function loadRent() {
+  $('rent-list').replaceChildren(h('div', { class: 'empty' }, 'Loading rental numbers…'));
+  try {
+    let d = await api(`/rent/catalog?country=${rentState.country}&hours=${rentState.hours}`);
+    // the saved country may have no rentals any more: fall back to the first one that has
+    if (!d.services.length && d.countries.length && !d.countries.some(c => c.id === rentState.country)) {
+      rentState.country = d.countries[0].id;
+      d = await api(`/rent/catalog?country=${rentState.country}&hours=${rentState.hours}`);
+    }
+    rentState.data = d;
+    renderRent();
+  } catch (e) {
+    $('rent-list').replaceChildren(emptyState('alert', 'Rentals are not available', e.message));
+  }
+}
+
+function renderRent() {
+  const d = rentState.data;
+  $('rent-country-label').replaceChildren(flag(d.country.iso, d.country.name, 'xs'), h('span', {}, d.country.name));
+  $('rent-hours').replaceChildren(...d.durations.map(hrs => h('button', {
+    type: 'button', class: hrs === rentState.hours ? 'active' : '',
+    onclick: () => { rentState.hours = hrs; saveRentState(); loadRent(); },
+  }, hoursLabel(hrs))));
+  const q = $('rent-search').value.trim().toLowerCase();
+  const list = d.services.filter(s => !q || s.name.toLowerCase().includes(q) || s.code === q);
+  $('rent-count').textContent = `${d.services.length} services · ${hoursLabel(d.hours)}`;
+  if (!list.length) {
+    $('rent-list').replaceChildren(emptyState('search', d.services.length ? 'No services found' : 'No rentals here right now', d.services.length ? 'Try a different name.' : 'Try another country or rental period.'));
+    return;
+  }
+  $('rent-list').replaceChildren(...list.map(s => h('div', { class: `row ${s.code === 'full' ? 'rent-full' : ''}` },
+    s.code === 'full' ? h('span', { class: 'svc-icon letter', style: 'background:var(--grad);color:#fff' }, icon('sparkle', 18)) : serviceIcon(s.code, s.name),
+    h('div', { class: 'grow' },
+      h('div', { class: 'title' }, s.name, s.code === 'full' ? h('span', { class: 'rank gold' }, 'ALL APPS') : null),
+      h('div', { class: 'sub' }, h('span', { class: `dot ${s.count < 10 ? 'low' : ''}` }), `${s.count.toLocaleString()} available`)),
+    h('div', { class: 'price' }, h('span', { class: 'from' }, hoursLabel(d.hours)), money(s.price)),
+    h('div', { class: 'actions' }, h('button', { class: 'btn sm primary', onclick: () => confirmRent(s) }, icon('calendar', 14), 'Rent')))));
+}
+
+function pickRentCountry() {
+  const d = rentState.data;
+  if (!d) return;
+  const search = h('input', { placeholder: 'Search countries…', autocomplete: 'off' });
+  const box = h('div', { class: 'list', style: 'max-height:60vh' });
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    box.replaceChildren(...d.countries.filter(c => !q || c.name.toLowerCase().includes(q)).map(c =>
+      h('button', { class: `row clickable rent-c ${c.id === rentState.country ? 'open' : ''}`, type: 'button',
+        onclick: () => { rentState.country = c.id; saveRentState(); close(); loadRent(); } },
+        flag(c.iso, c.name), h('span', { class: 'grow title' }, c.name), c.id === rentState.country ? icon('check', 16) : icon('right', 16))));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  const close = modal('Choose a country', h('div', {}, h('div', { class: 'search', style: 'margin-bottom:12px' }, icon('search', 18), search), box));
+  setTimeout(() => search.focus(), 50);
+}
+
+function confirmRent(s) {
+  const d = rentState.data;
+  const btn = h('button', { class: 'btn primary lg block' }, icon('calendar', 16), `Rent for ${money(s.price)}`);
+  const close = modal('Rent this number?', h('div', {},
+    h('div', { class: 'rent-sum' },
+      s.code === 'full' ? h('span', { class: 'svc-icon letter', style: 'background:var(--grad);color:#fff' }, icon('sparkle', 18)) : serviceIcon(s.code, s.name),
+      h('div', {}, h('b', {}, s.name), h('div', { class: 'muted small' }, flag(d.country.iso, d.country.name, 'xs'), ` ${d.country.name} · ${hoursLabel(d.hours)}`)),
+      h('div', { class: 'spacer' }), h('b', { class: 'num' }, money(s.price))),
+    h('ul', { class: 'rent-rules' },
+      h('li', {}, icon('message', 14), `The number is yours for ${hoursLabel(d.hours)} and receives every SMS.`),
+      h('li', {}, icon('refresh', 14), 'Changed your mind? Cancel between 2 and 20 minutes after renting, before any SMS, for a full refund.'),
+      h('li', {}, icon('clock', 14), 'You can extend it before the time runs out.')),
+    btn));
+  btn.addEventListener('click', busy(btn, async () => {
+    const o = await api('/rent/orders', { service: s.code, country: d.country.id, hours: d.hours, expectedPrice: s.price });
+    close();
+    toast(`Rented +${o.phone} for ${hoursLabel(d.hours)}`, 'success');
+    await Promise.all([loadMe(), loadActive()]);
+  }));
+}
+
+async function extendRental(o) {
+  let opts;
+  try { opts = await api(`/orders/${o.id}/extend`); } catch (e) { toast(e.message, 'error'); return; }
+  if (!opts.length) { toast('No extension available right now', 'error'); return; }
+  const close = modal('Extend rental', h('div', {},
+    h('p', { class: 'muted', style: 'margin-bottom:14px' }, `+${o.phone} · ${o.serviceName} · ends in `, h('b', { 'data-expires': o.expiresAt }, countdown(o.expiresAt - Date.now()))),
+    h('div', { class: 'list', style: 'max-height:none' }, opts.map(x => {
+      const b = h('button', { class: 'btn sm primary' }, 'Extend');
+      b.addEventListener('click', busy(b, async () => {
+        await api(`/orders/${o.id}/extend`, { hours: x.hours, expectedPrice: x.price });
+        close();
+        toast(`Extended by ${hoursLabel(x.hours)}`, 'success');
+        await Promise.all([loadMe(), loadActive()]);
+      }));
+      return h('div', { class: 'row' }, h('span', { class: 'head-ic', style: 'width:36px;height:36px' }, icon('clock', 16)),
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, `+ ${hoursLabel(x.hours)}`)), h('div', { class: 'price' }, money(x.price)), h('div', { class: 'actions' }, b));
+    }))));
+}
+
+function rentCard(o) {
+  const msgs = [...(o.messages || [])].reverse();
+  const actions = h('div', { class: 'order-actions' });
+  if (o.status === 'waiting' && !o.codes.length && Date.now() < (o.cancelUntil || 0)) {
+    const c = h('button', { class: 'btn sm danger', 'data-cancel-at': o.cancelAt }, 'Cancel & refund');
+    c.addEventListener('click', busy(c, async () => {
+      await api(`/orders/${o.id}/cancel`, {});
+      toast('Rental cancelled. Money returned to your balance.', 'success');
+      await Promise.all([loadMe(), loadActive()]);
+    }));
+    actions.append(c);
+  }
+  if (Date.now() - o.createdAt > 20 * 60000) {
+    actions.append(h('button', { class: 'btn sm', onclick: () => extendRental(o) }, icon('clock', 14), 'Extend'));
+  }
+  const total = Math.max(1, o.expiresAt - o.createdAt);
+  return h('div', { class: 'order rent-order' },
+    h('div', { class: 'order-top' },
+      o.service === 'full' ? h('span', { class: 'svc-icon xs letter', style: 'background:var(--grad);color:#fff' }, icon('sparkle', 13)) : serviceIcon(o.service, o.serviceName, 'xs'),
+      h('span', { class: 'svc' }, o.serviceName), flag(o.iso, o.countryName, 'xs'), h('span', { class: 'muted small' }, o.countryName),
+      h('span', { class: 'rent-chip' }, icon('calendar', 12), hoursLabel(o.rentHours || 24)),
+      h('div', { class: 'spacer' }), badge(o.status)),
+    h('div', { class: 'order-body' },
+      h('div', { class: 'phone-row' }, h('span', { class: 'phone' }, `+${o.phone}`), h('button', { class: 'btn sm', onclick: () => copy(o.phone) }, icon('copy', 14), 'Copy')),
+      h('div', { class: 'meta' },
+        h('span', {}, icon('clock', 13), 'Ends in ', h('b', { 'data-expires': o.expiresAt }, countdown(o.expiresAt - Date.now()))),
+        h('span', {}, icon('wallet', 13), money(o.price)),
+        h('span', {}, icon('message', 13), `${msgs.length} SMS`)),
+      h('div', { class: 'timebar' }, h('i', { 'data-bar-start': o.createdAt, 'data-bar-total': total, style: `width:${Math.max(0, (o.expiresAt - Date.now()) / total * 100)}%` })),
+      msgs.length
+        ? h('div', { class: 'rent-msgs' }, msgs.slice(0, 8).map((m, i) => h('div', { class: `rent-msg ${i === 0 ? 'new' : ''}` },
+            h('div', { class: 'rm-top' }, m.code ? h('b', { class: 'mono' }, m.code) : h('b', {}, 'SMS'), h('span', { class: 'muted small' }, dateTime(m.at)),
+              h('div', { class: 'spacer' }), h('button', { class: 'btn sm', onclick: () => copy(m.code || m.text) }, icon('copy', 13), 'Copy')),
+            m.text ? h('div', { class: 'rm-text' }, m.text) : null)),
+            msgs.length > 8 ? h('div', { class: 'muted small', style: 'text-align:center' }, `+ ${msgs.length - 8} older messages`) : null)
+        : h('div', { class: 'code-box' }, h('span', { class: 'pulse' }), 'Waiting for SMS… use this number now. Every message shows up here.'),
+      actions));
+}
+
 function orderCard(o) {
+  if (o.kind === 'rent') return rentCard(o);
   const code = o.codes.at(-1);
   const actions = h('div', { class: 'order-actions' });
   if (o.status === 'waiting' && !o.codes.length) {
@@ -1046,6 +1207,8 @@ function renderFooter() {
 
 await loadMe();
 renderFooter();
+$("rent-country").addEventListener("click", pickRentCountry);
+$("rent-search").addEventListener("input", () => { if (rentState.data) renderRent(); });
 ensureServer();
 renderServerTabs();
 renderProvStrip();

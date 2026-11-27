@@ -27,6 +27,9 @@ function public_order(?array $o): ?array
     $codes = json_decode((string) ($o['codes'] ?: '[]'), true) ?: [];
     $created = (int) $o['created_at'];
     $cancelMs = cfg()['cancelAfterSeconds'] * 1000;
+    $isRent = ($o['kind'] ?? '') === 'rent';
+    $age = now() - $created;
+    $canCancel = $o['status'] === 'waiting' && count($codes) === 0 && $age >= $cancelMs && (!$isRent || $age <= RENT_CANCEL_UNTIL_MS);
     return [
         'id' => (int) $o['id'],
         'service' => $o['service'],
@@ -44,8 +47,11 @@ function public_order(?array $o): ?array
         'refunded' => (bool) (int) $o['refunded'],
         'createdAt' => $created,
         'expiresAt' => $o['expires_at'] === null ? null : (int) $o['expires_at'],
-        'canCancel' => $o['status'] === 'waiting' && count($codes) === 0 && now() - $created >= $cancelMs,
+        'canCancel' => $canCancel,
         'cancelAt' => $created + $cancelMs,
+        'cancelUntil' => $isRent ? $created + RENT_CANCEL_UNTIL_MS : null,
+        'messages' => $isRent ? (json_decode((string) ($o['messages'] ?? ''), true) ?: []) : null,
+        'rentHours' => $isRent ? (int) ($o['rent_hours'] ?? 0) : null,
     ];
 }
 
@@ -167,6 +173,7 @@ function owned_order(array $user, $id): array
 function cancel_order(array $user, $id): array
 {
     $o = owned_order($user, $id);
+    if (($o['kind'] ?? '') === 'rent') return cancel_rental($user, $id);
     if ($o['status'] !== 'waiting' || count(json_decode($o['codes'], true) ?: []) > 0) throw new HttpError(400, 'This order cannot be cancelled');
     if (now() - (int) $o['created_at'] < cfg()['cancelAfterSeconds'] * 1000) throw new HttpError(400, 'You can cancel only 2 minutes after buying the number.');
     try {
@@ -181,6 +188,7 @@ function cancel_order(array $user, $id): array
 function request_another_code(array $user, $id): array
 {
     $o = owned_order($user, $id);
+    if (($o['kind'] ?? '') === 'rent') throw new HttpError(400, 'Rental numbers receive every SMS automatically');
     if ($o['status'] !== 'received') throw new HttpError(400, 'You can request another code only after receiving one');
     try {
         adapter_retry($o['provider'], (string) $o['activation_id']);
@@ -194,6 +202,7 @@ function request_another_code(array $user, $id): array
 function finish_order(array $user, $id): array
 {
     $o = owned_order($user, $id);
+    if (($o['kind'] ?? '') === 'rent') throw new HttpError(400, 'A rental ends on its own when its time is over');
     if ($o['status'] !== 'received') throw new HttpError(400, 'Order cannot be finished yet');
     complete_on_provider($o);
     return public_order(get_order((int) $o['id']));
@@ -247,6 +256,7 @@ function worker_tick(): void
         }
 
         foreach (rows("SELECT * FROM orders WHERE status IN ('waiting','received') AND activation_id IS NOT NULL") as $o) {
+            if (($o['kind'] ?? '') === 'rent') { rent_poll($o); continue; }
             $aid = (string) $o['activation_id'];
             try {
                 $st = adapter_status($o['provider'], $aid);

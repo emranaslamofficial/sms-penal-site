@@ -18,6 +18,7 @@
     <nav class="links">
       <a href="#dashboard" data-nav="dashboard">Dashboard</a>
       <a href="#buy" data-nav="buy">Buy Number</a>
+      <a href="#rent" data-nav="rent" class="rent-nav hidden">Rent Number</a>
       <a href="#email" data-nav="email">Buy Email <span class="new-pill">New</span></a>
       <a href="#numbers" data-nav="numbers">My Numbers <span class="count hidden" id="nav-active"></span></a>
       <a href="#wallet" data-nav="wallet">Wallet</a>
@@ -257,6 +258,40 @@
         </div>
       </section>
 
+      <!-- ======================== RENT A NUMBER -->
+      <section class="page hidden" data-page="rent">
+        <div class="g g-buy">
+          <div class="card" id="rent-card">
+            <div class="mail-hero rent-hero">
+              <span class="mail-ic"><i data-icon="calendar" data-size="20"></i></span>
+              <div><b>Rent a number for days</b><small>One number that is yours for 1 to 30 days and receives every SMS. Perfect for accounts that ask for a code again.</small></div>
+            </div>
+
+            <div class="rent-pick">
+              <div>
+                <div class="eyebrow">Country</div>
+                <button class="rent-country" id="rent-country" type="button"><span id="rent-country-label">Loading…</span><i data-icon="right" data-size="15"></i></button>
+              </div>
+              <div>
+                <div class="eyebrow">Rental period</div>
+                <div class="seg rent-hours" id="rent-hours"></div>
+              </div>
+            </div>
+
+            <div class="search"><i data-icon="search" data-size="18"></i><input id="rent-search" placeholder="Search services…" autocomplete="off"></div>
+            <div class="svc-head"><span class="eyebrow">Services</span><span class="muted small" id="rent-count"></span></div>
+            <div class="list" id="rent-list"><div class="empty">Loading…</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="head-ic"><i data-icon="calendar" data-size="20"></i></span>
+              <div><h2>Your rentals</h2><div class="sub">Every SMS shows up here</div></div>
+            </div>
+            <div class="active-list" data-kind="rent" data-empty="rent"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- ======================== MY NUMBERS -->
       <section class="page hidden" data-page="numbers">
         <div class="card-head"><h2>Active now</h2></div>
@@ -395,6 +430,7 @@
       <div class="foot-col">
         <h4>Products</h4>
         <a href="#buy">Buy Number</a>
+        <a href="#rent" class="rent-nav hidden">Rent Number <span class="new-pill">New</span></a>
         <a href="#email">Buy Email <span class="new-pill">New</span></a>
         <a href="#numbers">My Numbers</a>
         <a href="#wallet">Wallet &amp; top-up</a>
@@ -431,9 +467,10 @@
 <nav class="mtabs" aria-label="Main">
   <a href="#dashboard" data-nav="dashboard"><i data-icon="home" data-size="20"></i><span>Home</span></a>
   <a href="#buy" data-nav="buy"><i data-icon="phone" data-size="20"></i><span>Number</span></a>
+  <a href="#rent" data-nav="rent" class="rent-nav hidden"><i data-icon="calendar" data-size="20"></i><span>Rent</span></a>
   <a href="#email" data-nav="email"><i data-icon="mail" data-size="20"></i><span>Email</span></a>
-  <a href="#numbers" data-nav="numbers"><i data-icon="list" data-size="20"></i><span>My orders</span><span class="count hidden" id="mtab-active"></span></a>
-  <a href="#wallet" data-nav="wallet"><i data-icon="wallet" data-size="20"></i><span>Wallet</span></a>
+  <a href="#numbers" data-nav="numbers"><i data-icon="list" data-size="20"></i><span>Orders</span><span class="count hidden" id="mtab-active"></span></a>
+  <a href="#wallet" data-nav="wallet" class="no-rent"><i data-icon="wallet" data-size="20"></i><span>Wallet</span></a>
 </nav>
 <script type="module" src="/app.js"></script>
 </body>

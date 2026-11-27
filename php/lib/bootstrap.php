@@ -140,4 +140,5 @@ require_once __DIR__ . '/smsactivate.php';
 require_once __DIR__ . '/providers.php';
 require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/orders.php';
+require_once __DIR__ . '/rent.php';
 require_once __DIR__ . '/fx.php';
