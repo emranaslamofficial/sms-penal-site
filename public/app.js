@@ -1017,7 +1017,32 @@ $('pw-form').addEventListener('submit', async e => {
 });
 
 // ======================================================================= start
+// ======================================================================= footer
+function renderFooter() {
+  $('foot-year').textContent = new Date().getFullYear();
+
+  // Popular services: open the buy page with that service picked
+  const pop = [['wa', 'WhatsApp'], ['tg', 'Telegram'], ['go', 'Google'], ['fb', 'Facebook'], ['ig', 'Instagram'], ['lf', 'TikTok'], ['ds', 'Discord'], ['tw', 'Twitter / X']];
+  $('foot-svcs').replaceChildren(...pop.map(([code, name]) => h('a', {
+    href: '#buy', title: `Buy a ${name} number`,
+    onclick: () => { const s = services.find(x => x.code === code); if (s) setTimeout(() => selectService(s), 120); },
+  }, serviceIcon(code, name, 'xs'), h('span', {}, name))));
+
+  const sup = settings.support || {};
+  const links = [];
+  if (sup.whatsapp) links.push(['message', 'WhatsApp', `https://wa.me/${sup.whatsapp}`]);
+  if (sup.telegram) links.push(['send', 'Telegram', `https://t.me/${sup.telegram}`]);
+  if (sup.email) links.push(['mail', sup.email, `mailto:${sup.email}`]);
+  $('foot-contacts').replaceChildren(...links.map(([ic, label, href]) => h('a', { href, target: '_blank', rel: 'noopener' }, icon(ic, 15), label)));
+
+  $('foot-pay').replaceChildren(...(settings.paymentMethods || []).map(m => h('span', { class: 'pay-chip' }, m)));
+  document.querySelector('.foot-pay').classList.toggle('hidden', !(settings.paymentMethods || []).length);
+
+  $('to-top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 await loadMe();
+renderFooter();
 ensureServer();
 renderServerTabs();
 renderProvStrip();

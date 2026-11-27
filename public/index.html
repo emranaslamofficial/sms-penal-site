@@ -54,6 +54,7 @@
           <span><i data-icon="zap" data-size="14"></i> Instant delivery</span>
         </div>
       </div>
+      <p class="auth-foot">© <span id="foot-year"></span> <span class="site-name">SMS Panel</span> · 1,000+ services · 100% refund if no SMS</p>
     </section>
   </div>
 
@@ -62,6 +63,7 @@
     import { serviceIcon, goldBadge } from '/icons.js';
 
     hydrateIcons();
+    document.getElementById('foot-year').textContent = new Date().getFullYear();
     document.getElementById('gold-pill').replaceWith(goldBadge());
 
     let mode = 'login';
