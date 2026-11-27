@@ -1277,3 +1277,22 @@ td.wrap { white-space: normal; }
 .nav-right { flex: none; }
 @media (max-width: 1200px) and (min-width: 761px) { .topnav-in { gap: 16px; } .links a { padding: 0 9px; font-size: 13.5px; } .links .new-pill { display: none; } }
 @media (max-width: 1100px) and (min-width: 761px) { .topnav .brand .site-name { display: none; } }
+
+/* =====================================================================
+   Email code + forgot password screens
+   ===================================================================== */
+.pw-label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.link-btn { border: 0; background: none; padding: 0; font: 600 13px var(--font); color: var(--brand); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn:disabled { color: var(--faint); cursor: default; text-decoration: none; }
+.link-btn.muted { color: var(--muted); }
+.pw-label .link-btn { font-size: 12.5px; }
+.auth-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; margin-bottom: 16px; color: #fff; background: var(--grad); box-shadow: 0 12px 24px -12px rgba(96, 71, 236, .9); }
+.ink { color: var(--ink); overflow-wrap: anywhere; }
+.code-input { text-align: center; font: 700 28px var(--mono) !important; letter-spacing: .5em; padding-left: .5em !important; height: 62px; }
+.code-input::placeholder { color: var(--border-2); letter-spacing: .35em; }
+.auth-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.auth-hint { margin-top: 14px; text-align: center; }
+#view-verify h2, #view-forgot h2 { font-size: 24px; }
+@media (max-width: 400px) { .code-input { font-size: 24px !important; letter-spacing: .4em; } }
+.mail-test { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; }

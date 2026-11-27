@@ -3,7 +3,7 @@
 // All money is stored as integers in the minor unit of the site currency (paisa for PKR).
 declare(strict_types=1);
 
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '4';
 
 // Dashboard banners, one per line: Title | Subtitle | Button | Link. *words* are highlighted.
 const PROMO_DEFAULT = "Meet our *4 providers* | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy\n"
@@ -156,6 +156,7 @@ function default_settings(): array
         'currency_rates' => implode("\n", ['USD=280', 'USDT=281', 'EUR=325', 'INR=3.35', 'AED=76.2']),
         'currency_auto' => '1',
         'rent_enabled' => '1',
+        'email_verify' => '1',
         'currency_rates_updated' => '',
         // *words* between asterisks are highlighted on the banner
         'promo_banners' => PROMO_DEFAULT,
@@ -325,6 +326,17 @@ function migrate(PDO $pdo, string $driver): void
         : array_column($pdo->query('PRAGMA table_info(orders)')->fetchAll(PDO::FETCH_ASSOC), 'name');
     if (!in_array('messages', $cols, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN messages TEXT NULL');
     if (!in_array('rent_hours', $cols, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN rent_hours INT NULL');
+
+    // v4: email verification. Existing accounts count as verified (default 1); new sign-ups start at 0.
+    $ucols = $driver === 'mysql'
+        ? $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'")->fetchAll(PDO::FETCH_COLUMN)
+        : array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('email_verified', $ucols, true)) $pdo->exec('ALTER TABLE users ADD COLUMN email_verified INT NOT NULL DEFAULT 1');
+    $pdo->exec($driver === 'mysql'
+        ? 'CREATE TABLE IF NOT EXISTS email_codes (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, purpose VARCHAR(10) NOT NULL,
+             code_hash CHAR(64) NOT NULL, attempts INT NOT NULL DEFAULT 0, expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL, KEY idx_codes_user (user_id, purpose)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        : 'CREATE TABLE IF NOT EXISTS email_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, purpose TEXT NOT NULL,
+             code_hash TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL)');
 
     $defaults = default_settings();
     foreach (PROVIDERS as $p) {

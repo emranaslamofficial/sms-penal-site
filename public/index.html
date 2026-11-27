@@ -35,6 +35,8 @@
 
     <section class="auth-panel">
       <div class="card auth-card">
+        <!-- log in / create account -->
+        <div id="view-main">
         <h2 id="form-title">Welcome back</h2>
         <p class="muted" id="form-sub" style="margin:6px 0 22px">Log in to manage your numbers.</p>
         <div class="seg" style="width:100%;margin-bottom:4px">
@@ -48,11 +50,55 @@
           </div>
           <label for="email">Email address</label>
           <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
-          <label for="password">Password</label>
+          <div class="pw-label"><label for="password">Password</label><button type="button" class="link-btn hidden" id="forgot-link">Forgot password?</button></div>
           <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters">
           <div style="height:22px"></div>
           <button class="btn primary lg block" id="submit" type="submit">Log in</button>
         </form>
+        </div>
+
+        <!-- confirm email with a 6-digit code -->
+        <div id="view-verify" class="hidden">
+          <span class="auth-ic"><i data-icon="mail" data-size="24"></i></span>
+          <h2>Check your email</h2>
+          <p class="muted" style="margin:6px 0 20px">We sent a 6-digit code to <b id="verify-email" class="ink"></b>. Enter it below to finish.</p>
+          <form id="verify-form" autocomplete="off">
+            <input id="verify-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" required placeholder="••••••" aria-label="6-digit code">
+            <div style="height:16px"></div>
+            <button class="btn primary lg block" id="verify-submit" type="submit">Confirm email</button>
+          </form>
+          <div class="auth-links">
+            <button type="button" class="link-btn" id="verify-resend">Send a new code</button>
+            <button type="button" class="link-btn muted" data-back>Use a different email</button>
+          </div>
+          <p class="muted small auth-hint">Can't find it? Check your Spam or Promotions folder.</p>
+        </div>
+
+        <!-- forgot password: email -> code + new password -->
+        <div id="view-forgot" class="hidden">
+          <span class="auth-ic"><i data-icon="lock" data-size="24"></i></span>
+          <h2>Reset your password</h2>
+          <p class="muted" id="forgot-sub" style="margin:6px 0 20px">Enter your email and we'll send you a code.</p>
+          <form id="forgot-form" autocomplete="on">
+            <div id="forgot-step1">
+              <label for="forgot-email">Email address</label>
+              <input id="forgot-email" type="email" autocomplete="email" required placeholder="you@example.com">
+            </div>
+            <div id="forgot-step2" class="hidden">
+              <label for="forgot-code">Code from the email</label>
+              <input id="forgot-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+              <label for="forgot-pass">New password</label>
+              <input id="forgot-pass" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters">
+            </div>
+            <div style="height:20px"></div>
+            <button class="btn primary lg block" id="forgot-submit" type="submit">Send code</button>
+          </form>
+          <div class="auth-links">
+            <button type="button" class="link-btn hidden" id="forgot-resend">Send a new code</button>
+            <button type="button" class="link-btn muted" data-back>Back to log in</button>
+          </div>
+        </div>
+
         <div class="trust">
           <span><i data-icon="lock" data-size="14"></i> Secure login</span>
           <span><i data-icon="refresh" data-size="14"></i> Auto refunds</span>
@@ -92,7 +138,101 @@
     api('/config').then(c => {
       document.querySelectorAll('.site-name').forEach(e => e.textContent = c.siteName);
       document.title = `${c.siteName} – Virtual numbers for verification`;
+      document.getElementById('forgot-link').classList.toggle('hidden', !c.passwordReset || mode !== 'login');
+      window.__passwordReset = !!c.passwordReset;
     }).catch(() => {});
+
+    // ---- screens: main (log in / sign up), verify (email code), forgot (reset password)
+    const $ = id => document.getElementById(id);
+    function show(view) {
+      ['main', 'verify', 'forgot'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== view));
+      const first = $('view-' + view).querySelector('input:not([type=hidden])');
+      if (first && view !== 'main') setTimeout(() => first.focus(), 50);
+    }
+    const goHome = r => { location.href = r.role === 'admin' ? '/admin' : '/app'; };
+
+    // "Send a new code" buttons wait a minute between sends
+    function cooldown(btn, label = 'Send a new code') {
+      let left = 60;
+      btn.disabled = true;
+      const tick = () => {
+        btn.textContent = left > 0 ? `Send a new code in ${left}s` : label;
+        if (left-- <= 0) { btn.disabled = false; clearInterval(t); }
+      };
+      const t = setInterval(tick, 1000);
+      tick();
+    }
+
+    let verifyEmail = '';
+    function openVerify(email) {
+      verifyEmail = email;
+      $('verify-email').textContent = email;
+      $('verify-code').value = '';
+      show('verify');
+      cooldown($('verify-resend'));
+    }
+    // keep only digits; submit by itself once 6 are typed or pasted
+    for (const id of ['verify-code', 'forgot-code']) {
+      $(id).addEventListener('input', e => {
+        e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+        if (id === 'verify-code' && e.target.value.length === 6) $('verify-form').requestSubmit();
+      });
+    }
+    $('verify-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('verify-submit');
+      btn.disabled = true;
+      try { goHome(await api('/auth/verify', { email: verifyEmail, code: $('verify-code').value })); }
+      catch (err) { toast(err.message, 'error'); $('verify-code').select(); }
+      finally { btn.disabled = false; }
+    });
+    $('verify-resend').addEventListener('click', async () => {
+      try { await api('/auth/resend', { email: verifyEmail }); toast('New code sent. Check your email.', 'success'); cooldown($('verify-resend')); }
+      catch (err) { toast(err.message, 'error'); }
+    });
+
+    let forgotEmail = '';
+    $('forgot-link').addEventListener('click', () => {
+      $('forgot-email').value = $('email').value;
+      $('forgot-step1').classList.remove('hidden');
+      $('forgot-step2').classList.add('hidden');
+      $('forgot-resend').classList.add('hidden');
+      $('forgot-sub').textContent = "Enter your email and we'll send you a code.";
+      $('forgot-submit').textContent = 'Send code';
+      show('forgot');
+    });
+    $('forgot-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('forgot-submit');
+      btn.disabled = true;
+      try {
+        if (!forgotEmail || !$('forgot-step1').classList.contains('hidden')) {
+          const email = $('forgot-email').value.trim();
+          await api('/auth/forgot', { email });
+          forgotEmail = email;
+          $('forgot-step1').classList.add('hidden');
+          $('forgot-step2').classList.remove('hidden');
+          $('forgot-resend').classList.remove('hidden');
+          $('forgot-sub').textContent = `If an account exists for ${email}, we sent it a 6-digit code. Enter it and choose a new password.`;
+          btn.textContent = 'Reset password';
+          cooldown($('forgot-resend'));
+          setTimeout(() => $('forgot-code').focus(), 50);
+        } else {
+          const code = $('forgot-code').value, password = $('forgot-pass').value;
+          if (code.length !== 6) throw new Error('Enter the 6-digit code from the email');
+          if (password.length < 8) throw new Error('Password must be at least 8 characters');
+          const r = await api('/auth/reset', { email: forgotEmail, code, password });
+          toast('Password changed. Welcome back!', 'success');
+          setTimeout(() => goHome(r), 600);
+        }
+      } catch (err) { toast(err.message, 'error'); }
+      finally { btn.disabled = false; }
+    });
+    $('forgot-resend').addEventListener('click', async () => {
+      try { await api('/auth/forgot', { email: forgotEmail }); toast('New code sent. Check your email.', 'success'); cooldown($('forgot-resend')); }
+      catch (err) { toast(err.message, 'error'); }
+    });
+    document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => { forgotEmail = ''; show('main'); }));
 
     document.querySelectorAll('[data-mode]').forEach(t => t.addEventListener('click', () => {
       mode = t.dataset.mode;
@@ -103,6 +243,7 @@
       document.getElementById('form-title').textContent = reg ? 'Create your account' : 'Welcome back';
       document.getElementById('form-sub').textContent = reg ? 'Get your first number in under a minute.' : 'Log in to manage your numbers.';
       submit.textContent = reg ? 'Create account' : 'Log in';
+      document.getElementById('forgot-link').classList.toggle('hidden', reg || !window.__passwordReset);
     }));
 
     document.getElementById('form').addEventListener('submit', async e => {
@@ -111,9 +252,11 @@
       submit.disabled = true;
       try {
         const r = await api(mode === 'register' ? '/auth/register' : '/auth/login', body);
-        location.href = r.role === 'admin' ? '/admin' : '/app';
+        if (r.verify) { openVerify(r.email || body.email); return; }
+        goHome(r);
       } catch (err) {
-        toast(err.message, 'error');
+        if (err.data?.verify) { toast(err.message); openVerify(err.data.email || body.email); }
+        else toast(err.message, 'error');
       } finally {
         submit.disabled = false;
       }

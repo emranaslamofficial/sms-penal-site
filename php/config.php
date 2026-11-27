@@ -34,6 +34,15 @@ return [
     // Only needed if you run the cron job as a URL: https://YOUR-SITE/cron.php?key=<cron_secret>
     'cron_secret' => '__CRON_SECRET__',
 
+    // Email (verification codes, password reset). Leave smtp_host empty to use the server's PHP mail().
+    // Better delivery: create a mailbox in hPanel -> Emails (e.g. no-reply@your-domain) and fill these in:
+    'smtp_host' => '',            // smtp.hostinger.com
+    'smtp_port' => 465,
+    'smtp_user' => '',            // no-reply@your-domain.com
+    'smtp_pass' => '',            // that mailbox's password
+    'mail_from' => '',            // defaults to smtp_user, or no-reply@<site domain>
+    'mail_from_name' => '',       // defaults to the site name
+
     // Minutes to wait for an SMS before auto-cancel + refund
     'order_ttl_minutes' => 20,
     'timezone' => 'Asia/Karachi',

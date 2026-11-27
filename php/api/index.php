@@ -144,6 +144,8 @@ function public_settings(): array
         'orderTtlMinutes' => cfg()['orderTtlMinutes'],
         'mock' => cfg()['mock'],
         'rent' => rent_enabled(),
+        'emailVerify' => email_verify_on(),
+        'passwordReset' => true,
     ];
 }
 
@@ -251,10 +253,22 @@ function route(string $m, string $path, array $Q, array $B): void
         $password = (string) ($B['password'] ?? '');
         if (!is_email($email)) send(400, ['error' => 'Enter a valid email']);
         if (strlen($password) < 8) send(400, ['error' => 'Password must be at least 8 characters']);
-        if (val('SELECT 1 FROM users WHERE email = ?', [$email])) send(400, ['error' => 'Email already registered']);
-        q('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)', [$email, $name, hash_password($password), now()]);
-        create_session(insert_id());
-        send(200, ['ok' => true]);
+        $verify = email_verify_on();
+        $existing = row('SELECT * FROM users WHERE email = ?', [$email]);
+        if ($existing && ((int) $existing['email_verified'] || !$verify)) send(400, ['error' => 'Email already registered']);
+        if ($existing) {
+            // signed up before but never confirmed: take the new details and send a fresh code
+            run('UPDATE users SET name = ?, password_hash = ? WHERE id = ?', [$name, hash_password($password), (int) $existing['id']]);
+            $uid = (int) $existing['id'];
+        } else {
+            q('INSERT INTO users (email, name, password_hash, email_verified, created_at) VALUES (?, ?, ?, ?, ?)',
+                [$email, $name, hash_password($password), $verify ? 0 : 1, now()]);
+            $uid = insert_id();
+        }
+        if (!$verify) { create_session($uid); send(200, ['ok' => true]); }
+        try { issue_code(['id' => $uid, 'email' => $email], 'verify'); }
+        catch (HttpError $e) { if ($e->status !== 429) throw $e; }
+        send(200, ['ok' => true, 'verify' => true, 'email' => $email]);
     }
     if ($m === 'POST' && $path === '/auth/login') {
         rate_limit('login', 15, 900000);
@@ -262,6 +276,52 @@ function route(string $m, string $path, array $Q, array $B): void
         $u = row('SELECT * FROM users WHERE email = ?', [$email]);
         if (!$u || !verify_password((string) ($B['password'] ?? ''), $u['password_hash'])) send(400, ['error' => 'Wrong email or password']);
         if ((int) $u['banned']) send(403, ['error' => 'Account suspended']);
+        if (!(int) $u['email_verified'] && email_verify_on() && $u['role'] !== 'admin') {
+            try { issue_code($u, 'verify'); } catch (HttpError $e) { if ($e->status !== 429) throw $e; }
+            send(403, ['error' => 'Please confirm your email first. We sent a code to ' . $email . '.', 'verify' => true, 'email' => $email]);
+        }
+        create_session((int) $u['id']);
+        send(200, ['ok' => true, 'role' => $u['role']]);
+    }
+    if ($m === 'POST' && $path === '/auth/verify') {
+        rate_limit('verify', 30, 900000);
+        $email = strtolower(trim((string) ($B['email'] ?? '')));
+        $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+        if (!$u) send(400, ['error' => 'This code has expired. Ask for a new one.']);
+        if ((int) $u['banned']) send(403, ['error' => 'Account suspended']);
+        if (!(int) $u['email_verified']) {
+            check_code((int) $u['id'], 'verify', (string) ($B['code'] ?? ''));
+            run('UPDATE users SET email_verified = 1 WHERE id = ?', [(int) $u['id']]);
+        }
+        create_session((int) $u['id']);
+        send(200, ['ok' => true, 'role' => $u['role']]);
+    }
+    if ($m === 'POST' && $path === '/auth/resend') {
+        rate_limit('resend', 10, 900000);
+        $email = strtolower(trim((string) ($B['email'] ?? '')));
+        $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+        if ($u && !(int) $u['email_verified'] && !(int) $u['banned']) issue_code($u, 'verify');
+        send(200, ['ok' => true]);
+    }
+    if ($m === 'POST' && $path === '/auth/forgot') {
+        rate_limit('forgot', 8, 900000);
+        $email = strtolower(trim((string) ($B['email'] ?? '')));
+        if (!is_email($email)) send(400, ['error' => 'Enter a valid email']);
+        $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+        // same answer whether or not the account exists, so emails can't be probed
+        if ($u && !(int) $u['banned']) issue_code($u, 'reset');
+        send(200, ['ok' => true, 'email' => $email]);
+    }
+    if ($m === 'POST' && $path === '/auth/reset') {
+        rate_limit('reset', 20, 900000);
+        $email = strtolower(trim((string) ($B['email'] ?? '')));
+        $password = (string) ($B['password'] ?? '');
+        if (strlen($password) < 8) send(400, ['error' => 'Password must be at least 8 characters']);
+        $u = row('SELECT * FROM users WHERE email = ?', [$email]);
+        if (!$u || (int) $u['banned']) send(400, ['error' => 'This code has expired. Ask for a new one.']);
+        check_code((int) $u['id'], 'reset', (string) ($B['code'] ?? ''));
+        run('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [hash_password($password), (int) $u['id']]);
+        run('DELETE FROM sessions WHERE user_id = ?', [(int) $u['id']]); // log out everywhere else
         create_session((int) $u['id']);
         send(200, ['ok' => true, 'role' => $u['role']]);
     }
@@ -487,6 +547,12 @@ function admin_route(string $m, string $path, array $Q, array $B): void
         send(200, ['ok' => true]);
     }
     if ($m === 'GET' && $path === '/settings') send(200, admin_settings());
+    if ($m === 'POST' && $path === '/mail/test') {
+        [$html, $text] = code_email('Test email', 'If you can read this, your site can send emails: verification codes and password resets will arrive.', '123456', 'This is only a test. No action is needed.');
+        $ok = send_mail($admin['email'], 'Test email from your SMS panel', $html, $text);
+        if (!$ok) send(502, ['error' => 'The mail server did not accept the email. Check the SMTP settings in config.php.']);
+        send(200, ['ok' => true, 'to' => $admin['email'], 'via' => cfg()['mail']['driver']]);
+    }
     if ($m === 'POST' && $path === '/fx/refresh') {
         try {
             send(200, ['ok' => true] + refresh_rates() + ['settings' => admin_settings()]);
@@ -501,7 +567,7 @@ function admin_route(string $m, string $path, array $Q, array $B): void
             if (in_array($key, ['usd_rate', 'margin_percent', 'min_deposit'], true) && (!is_numeric($value) || (float) $value < 0)) {
                 send(400, ['error' => "$key must be a number"]);
             }
-            if (in_array($key, ['rent_enabled', 'currency_auto'], true)) $value = $value === '0' ? '0' : '1';
+            if (in_array($key, ['rent_enabled', 'currency_auto', 'email_verify'], true)) $value = $value === '0' ? '0' : '1';
             set_setting($key, mb_substr($value, 0, 2000));
         }
         clear_catalog_cache();

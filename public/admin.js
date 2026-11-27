@@ -195,7 +195,7 @@ const GROUPS = [
     ['currency', 'Currency code (shown to users)', 'text'],
     ['usd_rate', '1 USD = ? in your currency', 'number'],
     ['margin_percent', 'Profit margin % added to the provider price', 'number'],
-    ['rent_enabled', 'Rental numbers (1 to 30 days)', 'onoff'],
+    ['rent_enabled', 'Rental numbers (1 to 30 days)', 'onoff', ['On: users can rent numbers (SMS Activate)', 'Off: hide the Rent Number page']],
     ['currency_auto', 'Exchange rates for the currency switcher', 'fx'],
     ['currency_rates', 'Display currencies, one per line: CODE=rate (1 unit = ? in your currency), e.g. USD=280', 'textarea'],
   ]],
@@ -204,12 +204,26 @@ const GROUPS = [
     ['payment_methods', 'Payment methods (comma separated)', 'text'],
     ['payment_instructions', 'Payment instructions shown to users', 'textarea'],
   ]],
+  ['Email & sign-up', 'mail', [
+    ['email_verify', 'Confirm new accounts with an email code', 'onoff', ['On: new users enter a 6-digit code from their email', 'Off: new users log in right away']],
+    ['_mail_test', 'Check that emails arrive (codes and password resets)', 'mailtest'],
+  ]],
   ['Support contacts', 'message', [
     ['support_whatsapp', 'WhatsApp number (with country code, e.g. 923001234567)', 'text'],
     ['support_telegram', 'Telegram username (without @)', 'text'],
     ['support_email', 'Support email', 'text'],
   ]],
 ];
+
+/** "Send test email" to the admin's own address */
+function mailTest() {
+  const btn = h('button', { class: 'btn sm', type: 'button' }, icon('send', 14), 'Send test email');
+  btn.addEventListener('click', busy(btn, async () => {
+    const r = await api('/admin/mail/test', {});
+    toast(`Test email sent to ${r.to}. Check the inbox (and Spam).`, 'success');
+  }));
+  return h('div', { class: 'mail-test' }, h('span', { class: 'muted small' }, icon('mail', 13), ' Sends a sample code email to your admin address'), btn);
+}
 
 /** Auto / manual exchange rates, last update time and an "update now" button */
 function fxControl(s) {
@@ -234,12 +248,13 @@ async function loadSettings() {
     h('div', { class: 'g g-2' }, GROUPS.map(([title, ic, fields]) =>
       h('div', {},
         h('div', { class: 'card-head', style: 'margin-bottom:4px' }, h('span', { class: 'head-ic' }, icon(ic, 18)), h('h2', {}, title)),
-        fields.map(([key, label, type]) => [
+        fields.map(([key, label, type, opts]) => [
           h('label', {}, label),
           type === 'fx' ? fxControl(s)
+            : type === 'mailtest' ? mailTest()
             : type === 'onoff' ? h('select', { name: key },
-                h('option', { value: '1', selected: s[key] !== '0' }, 'On: users can rent numbers (SMS Activate)'),
-                h('option', { value: '0', selected: s[key] === '0' }, 'Off: hide the Rent Number page'))
+                h('option', { value: '1', selected: s[key] !== '0' }, opts?.[0] || 'On'),
+                h('option', { value: '0', selected: s[key] === '0' }, opts?.[1] || 'Off'))
             : type === 'textarea' ? h('textarea', { name: key }, s[key] || '')
             : h('input', { name: key, type, step: type === 'number' ? 'any' : null, value: s[key] || '' }),
         ])))),

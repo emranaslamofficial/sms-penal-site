@@ -67,6 +67,15 @@ function cfg(): array
         'orderTtlMinutes' => max(1, (int) ($u['order_ttl_minutes'] ?? 20)),
         'cancelAfterSeconds' => 120,
         'timezone' => (string) ($u['timezone'] ?? 'Asia/Karachi'),
+        'mail' => [
+            'driver' => trim((string) ($u['smtp_host'] ?? '')) !== '' ? 'smtp' : (($u['mail_driver'] ?? '') === 'log' ? 'log' : 'mail'),
+            'smtp_host' => trim((string) ($u['smtp_host'] ?? '')),
+            'smtp_port' => (int) ($u['smtp_port'] ?? 465) ?: 465,
+            'smtp_user' => trim((string) ($u['smtp_user'] ?? '')),
+            'smtp_pass' => (string) ($u['smtp_pass'] ?? ''),
+            'from' => trim((string) ($u['mail_from'] ?? '')),
+            'from_name' => trim((string) ($u['mail_from_name'] ?? '')),
+        ],
     ];
     date_default_timezone_set($c['timezone']);
     return $c;
@@ -141,4 +150,6 @@ require_once __DIR__ . '/providers.php';
 require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/orders.php';
 require_once __DIR__ . '/rent.php';
+require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/verify.php';
 require_once __DIR__ . '/fx.php';
