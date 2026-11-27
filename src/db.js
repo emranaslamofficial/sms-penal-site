@@ -138,14 +138,24 @@ const DEFAULT_SETTINGS = {
   currency_auto: '1',       // 1 = refresh the rates above automatically every few hours
   currency_rates_updated: '',
   // Dashboard promo slider, one banner per line: Title | Subtitle | Button text | Link (#buy, #wallet, #help or https://...)
+  // *words* between asterisks are highlighted. The rental banner only shows where rentals exist (PHP version).
   promo_banners: [
-    'Meet our 4 providers | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy',
-    'Cheap USA numbers are here | Provider C brings real USA numbers for WhatsApp, Telegram and Google at our lowest prices ever. | Try Provider C | #buy',
-    'Gold partners on Provider A | Top-ranked partners with the best delivery rate. Pick “Gold” on any country for the most reliable numbers. | Try Gold | #buy',
-    'No SMS? 100% refund | If a code doesn’t arrive, your money goes straight back to your balance. Automatically. | How it works | #help',
-    'Top up in minutes | Add funds with JazzCash, Easypaisa, bank transfer or USDT. Quick verification, instant shopping. | Add funds | #wallet',
+    'Meet our *4 providers* | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy',
+    'Rent a number *for days* | Keep one number for 1 to 30 days and read every SMS it receives. Perfect for accounts that ask for a code again. | Rent a number | #rent',
+    'Cheap *USA numbers* are here | Real USA numbers for WhatsApp, Telegram and Google at our lowest prices ever. | Get a USA number | #buy',
+    '*Gold* partners on Provider A | Top-ranked partners with the best delivery rate. Pick “Gold” on any country for the most reliable numbers. | Try Gold | #buy',
+    'No SMS? *100% refund* | If a code doesn’t arrive, your money goes straight back to your balance. Automatically. | How it works | #help',
+    'Top up in *minutes* | Add funds with JazzCash, Easypaisa, bank transfer or USDT. Quick verification, instant shopping. | Add funds | #wallet',
   ].join('\n'),
 };
+
+const PROMO_PREVIOUS = [
+  'Meet our 4 providers | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy',
+  'Cheap USA numbers are here | Provider C brings real USA numbers for WhatsApp, Telegram and Google at our lowest prices ever. | Try Provider C | #buy',
+  'Gold partners on Provider A | Top-ranked partners with the best delivery rate. Pick “Gold” on any country for the most reliable numbers. | Try Gold | #buy',
+  'No SMS? 100% refund | If a code doesn’t arrive, your money goes straight back to your balance. Automatically. | How it works | #help',
+  'Top up in minutes | Add funds with JazzCash, Easypaisa, bank transfer or USDT. Quick verification, instant shopping. | Add funds | #wallet',
+].join('\n');
 
 // The previous default banner text; swapped for the new one automatically if the admin never edited it
 const PROMO_OLD_DEFAULT = [
@@ -158,7 +168,9 @@ const PROMO_OLD_DEFAULT = [
 for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
   db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, value);
 }
-db.prepare("UPDATE settings SET value = ? WHERE key = 'promo_banners' AND value = ?").run(DEFAULT_SETTINGS.promo_banners, PROMO_OLD_DEFAULT);
+for (const old of [PROMO_OLD_DEFAULT, PROMO_PREVIOUS]) {
+  db.prepare("UPDATE settings SET value = ? WHERE key = 'promo_banners' AND replace(value, char(13), '') = ?").run(DEFAULT_SETTINGS.promo_banners, old);
+}
 
 // One-time switch to the multi-provider pricing: 20% on top of every provider's price.
 // Runs once; after that the admin's own margin setting is never touched.

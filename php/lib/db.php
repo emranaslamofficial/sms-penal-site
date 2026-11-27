@@ -3,7 +3,22 @@
 // All money is stored as integers in the minor unit of the site currency (paisa for PKR).
 declare(strict_types=1);
 
-const SCHEMA_VERSION = '2';
+const SCHEMA_VERSION = '3';
+
+// Dashboard banners, one per line: Title | Subtitle | Button | Link. *words* are highlighted.
+const PROMO_DEFAULT = "Meet our *4 providers* | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy\n"
+    . "Rent a number *for days* | Keep one number for 1 to 30 days and read every SMS it receives. Perfect for accounts that ask for a code again. | Rent a number | #rent\n"
+    . "Cheap *USA numbers* are here | Real USA numbers for WhatsApp, Telegram and Google at our lowest prices ever. | Get a USA number | #buy\n"
+    . "*Gold* partners on Provider A | Top-ranked partners with the best delivery rate. Pick “Gold” on any country for the most reliable numbers. | Try Gold | #buy\n"
+    . "No SMS? *100% refund* | If a code doesn’t arrive, your money goes straight back to your balance. Automatically. | How it works | #help\n"
+    . "Top up in *minutes* | Add funds with JazzCash, Easypaisa, bank transfer or USDT. Quick verification, instant shopping. | Add funds | #wallet";
+
+// The previous default; replaced by the new one automatically unless the admin edited it
+const PROMO_PREVIOUS = "Meet our 4 providers | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy\n"
+    . "Cheap USA numbers are here | Provider C brings real USA numbers for WhatsApp, Telegram and Google at our lowest prices ever. | Try Provider C | #buy\n"
+    . "Gold partners on Provider A | Top-ranked partners with the best delivery rate. Pick “Gold” on any country for the most reliable numbers. | Try Gold | #buy\n"
+    . "No SMS? 100% refund | If a code doesn’t arrive, your money goes straight back to your balance. Automatically. | How it works | #help\n"
+    . "Top up in minutes | Add funds with JazzCash, Easypaisa, bank transfer or USDT. Quick verification, instant shopping. | Add funds | #wallet";
 
 $GLOBALS['DB_DRIVER'] = null;
 
@@ -142,13 +157,8 @@ function default_settings(): array
         'currency_auto' => '1',
         'rent_enabled' => '1',
         'currency_rates_updated' => '',
-        'promo_banners' => implode("\n", [
-            'Meet our 4 providers | Provider A, B, C and D: compare prices and stock, pick the one you like. One wallet for all of them. | Explore providers | #buy',
-            'Cheap USA numbers are here | Provider C brings real USA numbers for WhatsApp, Telegram and Google at our lowest prices ever. | Try Provider C | #buy',
-            'Gold partners on Provider A | Top-ranked partners with the best delivery rate. Pick “Gold” on any country for the most reliable numbers. | Try Gold | #buy',
-            'No SMS? 100% refund | If a code doesn’t arrive, your money goes straight back to your balance. Automatically. | How it works | #help',
-            'Top up in minutes | Add funds with JazzCash, Easypaisa, bank transfer or USDT. Quick verification, instant shopping. | Add funds | #wallet',
-        ]),
+        // *words* between asterisks are highlighted on the banner
+        'promo_banners' => PROMO_DEFAULT,
     ];
     return $d;
 }
@@ -323,6 +333,8 @@ function migrate(PDO $pdo, string $driver): void
         $defaults["provider_{$p['id']}_tagline"] = $p['defaultTagline'];
     }
     foreach ($defaults as $k => $v) insert_ignore('settings', ['name' => $k, 'value' => $v]);
+    // v3: new banner set (with rentals) if the admin never changed the old one
+    $pdo->prepare("UPDATE settings SET value = ? WHERE name = 'promo_banners' AND REPLACE(value, CHAR(13), '') = ?")->execute([PROMO_DEFAULT, PROMO_PREVIOUS]);
     set_setting('schema_version', SCHEMA_VERSION);
     ensure_admin_once();
 }

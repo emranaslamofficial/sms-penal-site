@@ -971,80 +971,124 @@ function renderHelp() {
 }
 
 // ======================================================================= promo slider
-const PROMO_TAGS = [['grid', 'New providers'], ['globe', 'USA numbers'], ['star', 'Gold partners'], ['shield', 'Refund guarantee'], ['wallet', 'Easy top-up']];
+// Each banner gets a look (colors, tag, picture) from what it talks about, so the admin can
+// reorder or reword banners in Settings and they still look right.
+const PROMO_KINDS = {
+  providers: { ic: 'grid', tag: 'New providers', m: 'grid' },
+  rent: { ic: 'calendar', tag: 'New · Rental numbers', m: 'calendar' },
+  usa: { ic: 'globe', tag: 'USA numbers', m: 'globe' },
+  gold: { ic: 'star', tag: 'Gold partners', m: 'star' },
+  refund: { ic: 'shield', tag: 'Refund guarantee', m: 'shield' },
+  topup: { ic: 'wallet', tag: 'Easy top-up', m: 'wallet' },
+};
+const PROMO_ORDER = ['providers', 'usa', 'gold', 'refund', 'topup'];
 
-function promoArt(i) {
-  const k = i % 5;
-  if (k === 0) {
-    // four provider badges floating
+function promoKind(p, i) {
+  const t = `${p.title} ${p.subtitle} ${p.link}`.toLowerCase();
+  if (/\brent|#rent/.test(t)) return 'rent';
+  if (/gold/.test(t)) return 'gold';
+  if (/provider/.test(t)) return 'providers';
+  if (/\busa\b|america/.test(t)) return 'usa';
+  if (/gold/.test(t)) return 'gold';
+  if (/refund/.test(t)) return 'refund';
+  if (/top.?up|funds|deposit|jazzcash|easypaisa|#wallet/.test(t)) return 'topup';
+  return PROMO_ORDER[i % PROMO_ORDER.length];
+}
+
+/** "Rent a number *for days*" -> highlighted words between asterisks */
+function promoTitle(text) {
+  return String(text).split(/(\*[^*]+\*)/).filter(Boolean).map(part =>
+    part.startsWith('*') && part.endsWith('*') ? h('span', { class: 'hl' }, part.slice(1, -1)) : part);
+}
+
+function promoArt(kind) {
+  if (kind === 'providers') {
     const list = (settings.servers || []).slice(0, 4);
-    const spots = ['left:0;top:0', 'right:0;top:44px;animation-delay:-1.5s', 'left:0;top:92px;animation-delay:-3s', 'right:0;top:136px;animation-delay:-4.5s'];
-    return h('div', { class: 'art' }, list.map((x, j) =>
-      h('div', { class: 'pbub', style: spots[j] }, provAvatar(x), h('div', {}, h('b', {}, x.name), h('small', {}, (x.tagline || '').split('·')[0].trim())))));
+    return h('div', { class: 'art a-prov' },
+      h('div', { class: 'tiles' }, list.map((x, j) =>
+        h('div', { class: 'tile', style: `animation-delay:${-j * 1.2}s` }, provAvatar(x), h('b', {}, x.name), h('small', {}, (x.tagline || '').split('·')[0].trim())))));
   }
-  if (k === 1) {
-    const ico = (code, name, style) => h('span', { class: 'ico', style }, serviceIcon(code, name));
-    return h('div', { class: 'art' },
-      h('div', { class: 'usa' }, flag('us', 'USA', '')),
-      ico('wa', 'WhatsApp', 'left:6px;top:4px'),
-      ico('tg', 'Telegram', 'right:6px;top:10px;animation-delay:-2s'),
-      h('div', { class: 'bubble', style: 'left:14px;bottom:2px;animation-delay:-3s' }, serviceIcon('wa', 'WhatsApp', 'xs'),
-        h('div', {}, h('small', {}, '+1 USA · now'), 'Your code: ', h('b', {}, '482 913'))));
+  if (kind === 'rent') {
+    const sms = [['tg', 'Telegram', '70215', '2 min ago'], ['wa', 'WhatsApp', '482 913', 'Today'], ['go', 'Google', '611 204', 'Yesterday']];
+    return h('div', { class: 'art a-rent' },
+      h('div', { class: 'phone-mock' },
+        h('div', { class: 'pm-head' }, h('b', {}, '+44 7••• 2190'), h('span', { class: 'pm-pill' }, icon('calendar', 11), '7 days')),
+        sms.map(([c, n, code, when], j) => h('div', { class: 'pm-sms', style: `animation-delay:${j * 0.9}s` },
+          serviceIcon(c, n, 'xs'), h('div', {}, h('small', {}, `${n} · ${when}`), h('b', {}, code))))),
+      h('div', { class: 'cal-badge' }, h('small', {}, 'DAYS'), h('b', {}, '30')));
   }
-  if (k === 2) {
-    return h('div', { class: 'art' }, h('div', { class: 'medal' }, h('div', {}, icon('star', 40), 'GOLD')));
+  if (kind === 'usa') {
+    const ico = (code, name, cls) => h('span', { class: `orbit ${cls}` }, serviceIcon(code, name));
+    return h('div', { class: 'art a-usa' },
+      h('div', { class: 'globe' }, flag('us', 'USA', '')),
+      ico('wa', 'WhatsApp', 'o1'), ico('tg', 'Telegram', 'o2'), ico('go', 'Google', 'o3'),
+      h('div', { class: 'bubble' }, serviceIcon('wa', 'WhatsApp', 'xs'), h('div', {}, h('small', {}, '+1 USA · now'), 'Code ', h('b', {}, '482 913'))));
   }
-  if (k === 3) {
-    return h('div', { class: 'art' }, h('div', { class: 'big' },
-      h('div', { class: 'ring' }), h('div', { class: 'ring-in' }, h('div', {}, '100%', h('small', {}, 'REFUND')))));
+  if (kind === 'gold') {
+    return h('div', { class: 'art a-gold' },
+      h('div', { class: 'medal' }, h('div', {}, icon('star', 38), 'GOLD'), h('i', { class: 'shine' })),
+      ['s1', 's2', 's3', 's4'].map(s => h('span', { class: `spark ${s}` }, '✦')),
+      h('div', { class: 'chip-float' }, icon('check', 13), 'Best delivery rate'));
   }
-  const pay = (label, color, style) => h('div', { class: 'pay', style }, h('i', { style: `background:${color}` }), label);
-  return h('div', { class: 'art' },
-    pay('JazzCash', '#e11d48', 'left:10px;top:8px'),
-    pay('Easypaisa', '#16a34a', 'right:0;top:52px;animation-delay:-2s'),
-    pay('USDT', '#14b8a6', 'left:30px;top:104px;animation-delay:-4s'),
-    pay('Bank', '#2563eb', 'right:26px;bottom:-4px;animation-delay:-1s'));
+  if (kind === 'refund') {
+    return h('div', { class: 'art a-refund' },
+      h('div', { class: 'ring' }, h('div', { class: 'ring-in' }, h('div', {}, '100%', h('small', {}, 'REFUND')))),
+      h('div', { class: 'toast-mock' }, h('span', { class: 'tm-ic' }, icon('refresh', 14)), h('div', {}, h('small', {}, 'No SMS received'), h('b', {}, 'Money returned'))));
+  }
+  const pay = (label, color, cls) => h('div', { class: `pay ${cls}` }, h('i', { style: `background:${color}` }), label);
+  return h('div', { class: 'art a-topup' },
+    h('div', { class: 'wallet-mock' }, h('small', {}, 'Balance'), h('b', {}, money(me.balance)), h('span', { class: 'wm-plus' }, icon('plus', 14), 'Top up')),
+    pay('JazzCash', '#e11d48', 'p1'), pay('Easypaisa', '#16a34a', 'p2'), pay('USDT', '#14b8a6', 'p3'), pay('Bank', '#2563eb', 'p4'));
 }
 
 let promoTimer = null;
+const PROMO_MS = 6000;
 function renderPromos() {
   const wrap = $('promo-wrap');
-  const promos = settings.promos || [];
+  const promos = (settings.promos || []).map((p, i) => ({ ...p, kind: promoKind(p, i) })).filter(p => p.kind !== 'rent' || settings.rent);
   if (!promos.length) { wrap.classList.add('hidden'); return; }
   wrap.classList.remove('hidden');
 
   let idx = 0;
-  const track = h('div', { class: 'promo-track' }, promos.map((p, i) => {
-    const [ic, tag] = PROMO_TAGS[i % 5];
+  const slides = promos.map(p => {
+    const k = PROMO_KINDS[p.kind];
     const external = p.link.startsWith('http');
-    return h('div', { class: `slide t${i % 5}` },
+    return h('div', { class: `slide k-${p.kind}` },
+      h('div', { class: 'bg' }, h('i', { class: 'b1' }), h('i', { class: 'b2' }), h('i', { class: 'b3' })),
+      h('span', { class: 'm-ic' }, icon(k.m, 24)),
       h('div', { class: 'copy' },
-        h('span', { class: 'tag' }, icon(ic, 13), tag),
-        h('h2', {}, p.title),
+        h('span', { class: 'tag' }, icon(k.ic, 13), k.tag),
+        h('h2', {}, promoTitle(p.title)),
         h('p', {}, p.subtitle),
         p.button ? h('a', { class: 'btn cta', href: p.link, ...(external ? { target: '_blank', rel: 'noopener' } : {}) }, p.button, icon('right', 15)) : null),
-      promoArt(i));
-  }));
-  const dots = h('div', { class: 'promo-dots' }, promos.map((_, i) => h('button', { 'aria-label': `Banner ${i + 1}`, onclick: () => go(i, true) })));
+      promoArt(p.kind));
+  });
+  const track = h('div', { class: 'promo-track' }, slides);
+  const dots = h('div', { class: 'promo-dots' }, promos.map((_, i) => h('button', { 'aria-label': `Banner ${i + 1}`, onclick: () => go(i, true) }, h('i'))));
   const nav = promos.length > 1
     ? h('div', { class: 'promo-nav' },
         h('button', { 'aria-label': 'Previous', onclick: () => go(idx - 1, true) }, icon('left', 16)),
         h('button', { 'aria-label': 'Next', onclick: () => go(idx + 1, true) }, icon('right', 16)))
     : null;
-  const slider = h('div', { class: 'promo' }, track, promos.length > 1 ? dots : null, nav);
+  const slider = h('div', { class: 'promo', style: `--promo-ms:${PROMO_MS}ms` }, track, promos.length > 1 ? dots : null, nav);
 
   function go(i, manual) {
     idx = (i + promos.length) % promos.length;
     track.style.transform = `translateX(-${idx * 100}%)`;
-    [...dots.children].forEach((d, j) => d.classList.toggle('on', j === idx));
+    slides.forEach((s, j) => s.classList.toggle('on', j === idx));
+    [...dots.children].forEach((d, j) => {
+      d.classList.remove('on');
+      if (j === idx) { void d.offsetWidth; d.classList.add('on'); } // restart the progress bar
+    });
     if (manual) start();
   }
   function start() {
     clearInterval(promoTimer);
-    if (promos.length > 1) promoTimer = setInterval(() => { if (!document.hidden) go(idx + 1); }, 5500);
+    slider.classList.remove('paused');
+    if (promos.length > 1) promoTimer = setInterval(() => { if (!document.hidden) go(idx + 1); }, PROMO_MS);
   }
-  slider.addEventListener('mouseenter', () => clearInterval(promoTimer));
-  slider.addEventListener('mouseleave', start);
+  slider.addEventListener('mouseenter', () => { clearInterval(promoTimer); slider.classList.add('paused'); });
+  slider.addEventListener('mouseleave', () => go(idx, true));
 
   // swipe on touch screens
   let x0 = null;
@@ -1055,14 +1099,21 @@ function renderPromos() {
     if (Math.abs(dx) > 40) go(idx + (dx < 0 ? 1 : -1), true);
   });
 
-  const side = h('div', { class: 'promo-side' },
-    h('a', { class: 'offer gold', href: '#buy' },
-      h('div', {}, h('div', { class: 'o-top' }, goldBadge(), h('h3', {}, 'Gold partners')),
-        h('p', { style: 'margin-top:6px' }, 'Best delivery rate on Provider A.')),
-      h('span', { class: 'go' }, 'Choose Gold', icon('right', 14))),
+  const first = settings.rent
+    ? h('a', { class: 'offer rentc', href: '#rent' },
+        h('div', {}, h('div', { class: 'o-top' }, h('span', { class: 'o-ic' }, icon('calendar', 18)), h('h3', {}, 'Rent a number'), h('span', { class: 'new-pill' }, 'New')),
+          h('p', { style: 'margin-top:6px' }, 'Keep one number for 1–30 days. Every SMS in one place.')),
+        h('span', { class: 'go' }, 'Rent now', icon('right', 14)))
+    : h('a', { class: 'offer gold', href: '#buy' },
+        h('div', {}, h('div', { class: 'o-top' }, goldBadge(), h('h3', {}, 'Gold partners')),
+          h('p', { style: 'margin-top:6px' }, 'Best delivery rate on Provider A.')),
+        h('span', { class: 'go' }, 'Choose Gold', icon('right', 14)));
+  const side = h('div', { class: 'promo-side' }, first,
     h('a', { class: 'offer dark', href: '#wallet' },
-      h('div', {}, h('p', {}, 'Your balance'), h('div', { class: 'bal', id: 'offer-balance' }, money(me.balance))),
-      h('span', { class: 'go' }, 'Top up now', icon('right', 14))));
+      h('div', {}, h('div', { class: 'o-top' }, h('span', { class: 'o-ic' }, icon('wallet', 18)), h('p', {}, 'Your balance')),
+        h('div', { class: 'bal', id: 'offer-balance' }, money(me.balance))),
+      h('div', { class: 'o-row' }, h('span', { class: 'go' }, 'Top up now', icon('right', 14)),
+        h('span', { class: 'o-chips' }, (settings.paymentMethods || []).slice(0, 2).map(m => h('span', {}, m.split(' ')[0]))))));
 
   wrap.replaceChildren(slider, side);
   go(0);
