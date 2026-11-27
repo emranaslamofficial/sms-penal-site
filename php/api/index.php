@@ -185,7 +185,7 @@ function stats_for(array $user): array
         WHERE user_id = ? AND status NOT IN ('pending','failed') GROUP BY service ORDER BY n DESC LIMIT 5", [$uid]));
     $topCountries = array_map(fn($r) => ['country' => (string) $r['country'], 'name' => $r['name'], 'iso' => $r['iso'], 'n' => (int) $r['n']],
         rows("SELECT country, MAX(country_name) AS name, MAX(country_iso) AS iso, COUNT(*) AS n FROM orders
-        WHERE user_id = ? AND status NOT IN ('pending','failed') GROUP BY country ORDER BY n DESC LIMIT 5", [$uid]));
+        WHERE user_id = ? AND kind = 'number' AND status NOT IN ('pending','failed') GROUP BY country ORDER BY n DESC LIMIT 5", [$uid]));
     foreach ($topServices as &$t) $t['service'] = (string) $t['service'];
     unset($t);
 

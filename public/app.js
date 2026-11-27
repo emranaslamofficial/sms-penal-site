@@ -25,9 +25,11 @@ function emptyState(ic, title, text) {
   return h('div', { class: 'empty' }, h('div', { class: 'art' }, icon(ic, 28, 1.8)), h('b', {}, title), text);
 }
 
+/** Table that turns into stacked cards on phones (each cell shows its column name). */
 function table(headers, rows, empty) {
   if (!rows.length) return empty;
-  return h('table', {}, h('thead', {}, h('tr', {}, headers.map(x => h('th', {}, x)))), h('tbody', {}, rows));
+  for (const tr of rows) [...tr.children].forEach((td, i) => { td.dataset.label = headers[i] || ''; });
+  return h('table', { class: 'resp' }, h('thead', {}, h('tr', {}, headers.map(x => h('th', {}, x)))), h('tbody', {}, rows));
 }
 
 // ======================================================================= router
@@ -254,7 +256,7 @@ function renderProvStrip() {
 // ======================================================================= providers (dropdown)
 const serverName = () => (settings.servers || []).find(x => x.id === server)?.name || 'this provider';
 const provIndex = id => Math.max(0, (settings.servers || []).findIndex(x => x.id === id));
-const provLetter = x => x.letter || x.name.slice(-1).toUpperCase();
+const provLetter = x => x.letter || (x.id === 'sbmail' ? '@' : x.name.slice(-1).toUpperCase());
 
 function ensureServer() {
   const list = settings.servers || [];
@@ -615,14 +617,15 @@ async function loadActive() {
   if ([...before].some(id => !next.some(o => o.id === id))) { loadMe(); loadOrders(); }
   for (const o of activeLoaded ? next : []) {
     const old = active.find(x => x.id === o.id);
-    if (o.codes.length && (!old || old.codes.length < o.codes.length)) toast(`Code received for +${o.phone}: ${o.codes.at(-1)}`, 'success');
+    if (o.codes.length && (!old || old.codes.length < o.codes.length)) toast(`Code received for ${o.kind === 'email' ? '' : '+'}${o.phone}: ${o.codes.at(-1)}`, 'success');
   }
   active = next;
   const first = !activeLoaded;
   activeLoaded = true;
-  const badgeEl = $('nav-active');
-  badgeEl.textContent = active.length;
-  badgeEl.classList.toggle('hidden', !active.length);
+  for (const badgeEl of [$('nav-active'), $('mtab-active')]) {
+    badgeEl.textContent = active.length;
+    badgeEl.classList.toggle('hidden', !active.length);
+  }
   if (changed || first) renderActive();
 }
 

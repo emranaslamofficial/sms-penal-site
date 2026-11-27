@@ -11,7 +11,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <meta name="theme-color" content="#6047ec">
 </head>
-<body>
+<body class="has-tabs">
 <header class="topnav">
   <div class="topnav-in">
     <a class="brand" href="#dashboard"><span class="logo"><i data-icon="message" data-size="17"></i></span><span class="site-name">SMS Panel</span></a>
@@ -35,6 +35,7 @@
           <div class="who"><b id="side-name"></b><span id="side-email"></span></div>
           <a href="#profile"><i data-icon="user" data-size="16"></i> Profile</a>
           <a href="#wallet"><i data-icon="plus" data-size="16"></i> Add funds</a>
+          <a href="#help"><i data-icon="help" data-size="16"></i> Help &amp; support</a>
           <a href="/admin" id="admin-link" class="hidden"><i data-icon="sliders" data-size="16"></i> Admin panel</a>
           <button id="logout" class="danger"><i data-icon="logout" data-size="16"></i> Log out</button>
         </div>
@@ -425,6 +426,15 @@
     </div>
   </div>
 </footer>
+
+<!-- Phone navigation (bottom tab bar) -->
+<nav class="mtabs" aria-label="Main">
+  <a href="#dashboard" data-nav="dashboard"><i data-icon="home" data-size="20"></i><span>Home</span></a>
+  <a href="#buy" data-nav="buy"><i data-icon="phone" data-size="20"></i><span>Number</span></a>
+  <a href="#email" data-nav="email"><i data-icon="mail" data-size="20"></i><span>Email</span></a>
+  <a href="#numbers" data-nav="numbers"><i data-icon="list" data-size="20"></i><span>My orders</span><span class="count hidden" id="mtab-active"></span></a>
+  <a href="#wallet" data-nav="wallet"><i data-icon="wallet" data-size="20"></i><span>Wallet</span></a>
+</nav>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

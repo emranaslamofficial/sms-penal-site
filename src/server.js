@@ -203,7 +203,7 @@ app.get('/api/stats', requireUser, (req, res) => {
   const topServices = db.prepare(`SELECT service, service_name AS name, COUNT(*) AS n FROM orders
     WHERE user_id = ? AND status NOT IN ('pending','failed') GROUP BY service ORDER BY n DESC LIMIT 5`).all(uid);
   const topCountries = db.prepare(`SELECT country, country_name AS name, country_iso AS iso, COUNT(*) AS n FROM orders
-    WHERE user_id = ? AND status NOT IN ('pending','failed') GROUP BY country ORDER BY n DESC LIMIT 5`).all(uid);
+    WHERE user_id = ? AND kind = 'number' AND status NOT IN ('pending','failed') GROUP BY country ORDER BY n DESC LIMIT 5`).all(uid);
 
   const finished = (totals.success || 0) + (totals.noSms || 0);
 

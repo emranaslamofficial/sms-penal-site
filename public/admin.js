@@ -18,7 +18,8 @@ function emptyState(ic, title, text) {
 
 function table(headers, rows, empty) {
   if (!rows.length) return typeof empty === 'string' ? emptyState('inbox', empty, '') : empty;
-  return h('table', {}, h('thead', {}, h('tr', {}, headers.map(x => h('th', {}, x)))), h('tbody', {}, rows));
+  for (const tr of rows) [...tr.children].forEach((td, i) => { td.dataset.label = headers[i] || ''; });
+  return h('table', { class: 'resp' }, h('thead', {}, h('tr', {}, headers.map(x => h('th', {}, x)))), h('tbody', {}, rows));
 }
 
 function action(label, cls, fn) {
@@ -82,7 +83,7 @@ function orderRows(list, full) {
     h('td', {}, h('span', { class: 'cell' }, serviceIcon(o.service, o.serviceName, 'xs'), o.serviceName)),
     h('td', {}, h('span', { class: 'cell' }, flag(o.iso, o.countryName, 'xs'), o.countryName)),
     full ? h('td', {}, h('span', { class: 'cell' }, o.server || '—', o.partnerId ? h('span', { class: 'muted small' }, '#' + o.partnerId) : null)) : null,
-    h('td', { class: 'mono' }, o.phone ? '+' + o.phone : '—'), h('td', { class: 'mono', style: 'color:var(--brand);font-weight:700' }, o.codes.join(', ') || '—'),
+    h('td', { class: 'mono' }, o.phone ? (o.kind === 'email' ? o.phone : '+' + o.phone) : '—'), h('td', { class: 'mono', style: 'color:var(--brand);font-weight:700' }, o.codes.join(', ') || '—'),
     h('td', { class: 'num', style: 'font-weight:600' }, money(o.price)), full ? h('td', { class: 'muted' }, o.costUsd != null ? `$${Number(o.costUsd).toFixed(3)}` : '—') : null,
     h('td', {}, badge(o.status)), full ? h('td', { class: 'muted small wrap' }, o.error || '') : null));
 }
