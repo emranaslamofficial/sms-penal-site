@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard – SMS Panel</title>
+  <script>try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -25,6 +26,7 @@
       <a href="#help" data-nav="help">Help</a>
     </nav>
     <div class="nav-right">
+      <button class="icon-btn theme-btn" type="button" data-theme-toggle></button>
       <div class="cur-select" id="cur-select">
         <button class="cur-btn" id="cur-btn" aria-haspopup="listbox" aria-expanded="false" title="Change currency"><span id="cur-label">PKR</span><i data-icon="right" data-size="13"></i></button>
         <div class="cur-menu hidden" id="cur-menu" role="listbox"></div>

@@ -1,9 +1,10 @@
-import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout, modal } from '/common.js';
+import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout, modal, initThemeToggles } from '/common.js';
 import { serviceIcon, flag, goldBadge, POPULAR, ICON_CODES } from '/icons.js';
 
 const $ = id => document.getElementById(id);
 const $$ = sel => [...document.querySelectorAll(sel)];
 hydrateIcons();
+initThemeToggles();
 
 let me = null;
 let settings = null;

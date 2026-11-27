@@ -1,9 +1,10 @@
-import { api, h, icon, hydrateIcons, money, setCurrency, toast, dateTime, busy, modal, badge, logout } from '/common.js';
+import { api, h, icon, hydrateIcons, money, setCurrency, toast, dateTime, busy, modal, badge, logout, initThemeToggles } from '/common.js';
 import { serviceIcon, flag } from '/icons.js';
 
 const $ = id => document.getElementById(id);
 const $$ = sel => [...document.querySelectorAll(sel)];
 hydrateIcons();
+initThemeToggles();
 const filters = { deposits: 'pending', orders: '', users: '' };
 
 const me = await api('/me');

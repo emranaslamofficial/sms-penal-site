@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SMS Panel – Virtual numbers for verification</title>
+  <script>try{if(localStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}</script>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -34,6 +35,7 @@
     </section>
 
     <section class="auth-panel">
+      <button class="icon-btn theme-btn auth-theme" type="button" data-theme-toggle></button>
       <div class="card auth-card">
         <!-- log in / create account -->
         <div id="view-main">
@@ -110,10 +112,11 @@
   </div>
 
   <script type="module">
-    import { api, toast, h, icon, hydrateIcons } from '/common.js';
+    import { api, toast, h, icon, hydrateIcons, initThemeToggles } from '/common.js';
     import { serviceIcon, goldBadge } from '/icons.js';
 
     hydrateIcons();
+    initThemeToggles();
     document.getElementById('foot-year').textContent = new Date().getFullYear();
     document.getElementById('gold-pill').replaceWith(goldBadge());
 

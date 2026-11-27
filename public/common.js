@@ -80,6 +80,8 @@ const ICONS = {
   coin: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   sparkle: '<path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9z"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
 };
 
 export function icon(name, size = 18, stroke = 2) {
@@ -89,6 +91,31 @@ export function icon(name, size = 18, stroke = 2) {
 }
 
 /** Replace every <i data-icon="name" data-size="18"> placeholder in static HTML with its SVG. */
+// ---- light / dark theme (light by default; the choice is remembered on this device)
+export function currentTheme() { return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; }
+export function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('theme', t); } catch { /* private mode */ }
+  document.querySelectorAll('[data-theme-toggle]').forEach(paintThemeButton);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = t === 'dark' ? '#0b0c1a' : '#6047ec';
+}
+function paintThemeButton(btn) {
+  const dark = currentTheme() === 'dark';
+  btn.replaceChildren(icon(dark ? 'sun' : 'moon', 17));
+  btn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  btn.setAttribute('aria-label', btn.title);
+}
+/** Wire every [data-theme-toggle] button on the page. */
+export function initThemeToggles(root = document) {
+  root.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+    paintThemeButton(btn);
+    btn.addEventListener('click', () => setTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
+  });
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && currentTheme() === 'dark') meta.content = '#0b0c1a';
+}
+
 export function hydrateIcons(root = document) {
   root.querySelectorAll('i[data-icon]').forEach(el => el.replaceWith(icon(el.dataset.icon, Number(el.dataset.size) || 18)));
 }
