@@ -8,6 +8,14 @@ function mail_from(): array
     $c = cfg();
     $host = preg_replace('/^www\./', '', strtolower((string) ($_SERVER['HTTP_HOST'] ?? 'localhost')));
     $host = preg_replace('/:\d+$/', '', $host);
+    // Send from the main domain (e.g. smspenal.example.com -> example.com): that is where the
+    // hosting's SPF/DKIM records live, so Gmail & co. accept the email instead of blocking it.
+    $parts = explode('.', $host);
+    if (count($parts) > 2 && !preg_match('/^\d+$/', end($parts))) {
+        $two = implode('.', array_slice($parts, -2));
+        // keep three labels for country domains like example.com.pk / example.co.uk
+        $host = preg_match('/^(com|co|net|org|gov|edu|ac)\.[a-z]{2}$/', $two) ? implode('.', array_slice($parts, -3)) : $two;
+    }
     $addr = $c['mail']['from'] ?: ($c['mail']['smtp_user'] ?: 'no-reply@' . $host);
     $name = $c['mail']['from_name'] ?: (get_settings()['site_name'] ?? 'SMS Panel');
     return [$addr, $name];
