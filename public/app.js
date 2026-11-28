@@ -1,4 +1,4 @@
-import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout, modal, initThemeToggles } from '/common.js';
+import { api, h, icon, hydrateIcons, money, setCurrency, setDisplayCurrency, displayCode, toast, dateTime, countdown, copy, busy, badge, logout, modal, initThemeToggles, codeChime, soundOn, setSound } from '/common.js';
 import { serviceIcon, flag, goldBadge, POPULAR, ICON_CODES } from '/icons.js';
 
 const $ = id => document.getElementById(id);
@@ -630,10 +630,15 @@ async function loadActive() {
   const next = await api('/orders?active=1');
   const changed = JSON.stringify(next) !== JSON.stringify(active);
   if ([...before].some(id => !next.some(o => o.id === id))) { loadMe(); loadOrders(); }
+  let newCode = false;
   for (const o of activeLoaded ? next : []) {
     const old = active.find(x => x.id === o.id);
-    if (o.codes.length && (!old || old.codes.length < o.codes.length)) toast(`Code received for ${o.kind === 'email' ? '' : '+'}${o.phone}: ${o.codes.at(-1)}`, 'success');
+    if (o.codes.length && (!old || old.codes.length < o.codes.length)) {
+      toast(`Code received for ${o.kind === 'email' ? '' : '+'}${o.phone}: ${o.codes.at(-1)}`, 'success');
+      newCode = true;
+    }
   }
+  if (newCode) codeChime(); // one soft chime, even when several codes arrive together
   active = next;
   const first = !activeLoaded;
   activeLoaded = true;
@@ -1260,6 +1265,10 @@ function renderFooter() {
 await loadMe();
 renderFooter();
 $("rent-country").addEventListener("click", pickRentCountry);
+// code sound on/off in the account menu (on by default)
+function paintSound() { $('sound-toggle').replaceChildren(icon('message', 16), ` Code sound: ${soundOn() ? 'On' : 'Off'}`); }
+paintSound();
+$('sound-toggle').addEventListener('click', e => { e.stopPropagation(); setSound(!soundOn()); paintSound(); if (soundOn()) codeChime(true); });
 $("rent-search").addEventListener("input", () => { if (rentState.data) renderRent(); });
 ensureServer();
 renderServerTabs();

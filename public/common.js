@@ -91,6 +91,43 @@ export function icon(name, size = 18, stroke = 2) {
 }
 
 /** Replace every <i data-icon="name" data-size="18"> placeholder in static HTML with its SVG. */
+// ---- soft "code received" chime (Web Audio, no file). Browsers only allow sound after the
+// user has touched the page once, so the audio engine is unlocked on the first tap/click/key.
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { /* no audio support */ }
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, unlockAudio, { passive: true }));
+
+export function soundOn() {
+  try { return localStorage.getItem('codeSound') !== 'off'; } catch { return true; }
+}
+export function setSound(on) {
+  try { localStorage.setItem('codeSound', on ? 'on' : 'off'); } catch { /* private mode */ }
+}
+/** Two quick, quiet notes: like a gentle "ding-ding". */
+export function codeChime(force = false) {
+  if (!force && !soundOn()) return;
+  unlockAudio();
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const now = audioCtx.currentTime;
+  [[880, 0], [1318.5, 0.14]].forEach(([freq, at]) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, now + at);
+    gain.gain.linearRampToValueAtTime(0.07, now + at + 0.012);   // soft peak, not loud
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.32);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now + at);
+    osc.stop(now + at + 0.35);
+  });
+}
+
 // ---- light / dark theme (light by default; the choice is remembered on this device)
 export function currentTheme() { return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; }
 export function setTheme(t) {
